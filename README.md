@@ -46,7 +46,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 2 | BSON 解析 | 零拷贝 `BSONObj`/`BSONElement`、迭代器、`getField`、`validateBSON`、`toString` | `bson/bsonobj.h`, `bsonelement.h`, `bson_validate.h` | ✅ [文档](docs/step-02-bson-parsing.md) |
 | 3 | ObjectId 与 JSON | `OID` 生成（时间戳+随机+计数器）、`Timestamp`、`fromjson`（shell 宽松语法、Extended JSON）、`jsonString` | `bson/oid.h`, `bson/json.cpp`, `bson/timestamp.h` | ✅ [文档](docs/step-03-oid-and-json.md) |
 | 4 | BSON 比较与字段路径 | 规范类型序、`woCompare`、跨数值类型比较、`FieldRef`、点路径与数组展开 | `bsonelement.cpp`, `db/field_ref.h`, `db/bson/dotted_path_support.h` | ✅ [文档](docs/step-04-compare-and-paths.md) |
-| 5 | RecordStore | `RecordId`、`RecordData`、`RecordStore` 接口与内存实现、游标 | `db/storage/record_store.h`, `db/record_id.h` | ⬜ |
+| 5 | RecordStore | `RecordId`、`RecordData`、`RecoveryUnit`/`WriteUnitOfWork`、`RecordStore` 接口与内存实现、游标、`KVEngine` | `db/storage/record_store.h`, `recovery_unit.h`, `kv/kv_engine.h` | ✅ [文档](docs/step-05-record-store.md) |
 | 6 | Catalog 与基本 CRUD | `NamespaceString`、Database/Collection/`CollectionCatalog`、自动 `_id`、insert/find；mini shell 雏形 | `db/catalog/`, `db/namespace_string.h` | ⬜ |
 | 7 | MatchExpression | `$eq/$ne/$gt/$gte/$lt/$lte/$in/$nin/$exists/$type/$and/$or/$nor/$not/$elemMatch/$size/$regex`，数组隐式遍历语义 | `db/matcher/` | ⬜ |
 | 8 | PlanStage 执行引擎 | `WorkingSet`、`work()` 状态机、CollScan/Filter/Skip/Limit/Sort/Projection、`PlanExecutor`、游标 getMore | `db/exec/`, `db/query/plan_executor.h` | ⬜ |

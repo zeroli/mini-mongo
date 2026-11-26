@@ -27,6 +27,11 @@ add_library(minimongo_core STATIC
   src/mongo/bson/util/builder.cpp
   src/mongo/db/bson/dotted_path_support.cpp
   src/mongo/db/field_ref.cpp
+  src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
+  src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp
+  src/mongo/db/storage/record_store.cpp
+  src/mongo/db/storage/recovery_unit.cpp
+  src/mongo/db/storage/write_unit_of_work.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp
   src/mongo/util/hex.cpp

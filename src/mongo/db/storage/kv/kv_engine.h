@@ -1,0 +1,37 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "mongo/base/status.h"
+#include "mongo/db/operation_context.h"
+#include "mongo/db/storage/record_store.h"
+#include "mongo/db/storage/recovery_unit.h"
+
+namespace mongo {
+
+// The narrow interface between MongoDB and a key-value storage engine such as WiredTiger.
+// The engine only knows "idents" (table names); mapping collections to idents is the job of the
+// catalog (Step 6).
+class KVEngine {
+public:
+    virtual ~KVEngine() = default;
+
+    virtual std::unique_ptr<RecoveryUnit> newRecoveryUnit() = 0;
+
+    // Creates an empty table. Rolled back if the unit of work aborts.
+    virtual Status createRecordStore(OperationContext* opCtx, std::string_view ident) = 0;
+
+    // nullptr if the ident does not exist.
+    virtual RecordStore* getRecordStore(std::string_view ident) = 0;
+
+    // Drops a table when the unit of work commits; until then it stays readable, so an abort
+    // has nothing to undo.
+    virtual Status dropIdent(OperationContext* opCtx, std::string_view ident) = 0;
+
+    virtual std::vector<std::string> getAllIdents() const = 0;
+};
+
+} // namespace mongo
