@@ -42,6 +42,10 @@ public:
         return "collection-" + std::to_string(nextIdent_++);
     }
 
+    std::string newIndexIdent() {
+        return "index-" + std::to_string(nextIdent_++);
+    }
+
 private:
     std::unique_ptr<KVEngine> storageEngine_;
     CollectionCatalog catalog_;

@@ -14,7 +14,7 @@ using WorkingSetID = std::size_t;
 inline constexpr WorkingSetID kInvalidWorkingSetId = std::numeric_limits<WorkingSetID>::max();
 
 // One result flowing between stages: a document, and the RecordId it came from if any.
-// Step 10 adds a third form, an index key without the document.
+// Step 11 adds a third form, an index key without the document.
 struct WorkingSetMember {
     enum State {
         INVALID,

@@ -11,26 +11,25 @@ namespace {
 
 std::atomic<long long> nextCollectionUuid{1};
 
-Status duplicateKeyError(const NamespaceString& nss, const BSONElement& id) {
-    BSONObjBuilder key;
-    key.appendAs(id, "_id");
-    return Status(ErrorCodes::DuplicateKey,
-                  "E11000 duplicate key error collection: " + nss.ns() +
-                      " index: _id_ dup key: " + key.obj().toString());
-}
-
 } // namespace
 
 Collection::Collection(NamespaceString nss, RecordStore* recordStore)
-    : nss_(std::move(nss)), uuid_(nextCollectionUuid++), recordStore_(recordStore) {}
+    : nss_(std::move(nss)), uuid_(nextCollectionUuid++), recordStore_(recordStore), indexCatalog_(nss_, recordStore) {}
 
 StatusWith<RecordId> Collection::insertDocument(OperationContext* opCtx, const BSONObj& doc) {
-    const BSONElement id = doc.firstElement();
-    invariant(id.fieldNameStringData() == "_id");
-    if (findRecordIdById(opCtx, id)) {
-        return duplicateKeyError(nss_, id);
+    invariant(doc.firstElement().fieldNameStringData() == "_id");
+    auto inserted = recordStore_->insertRecord(opCtx, doc.objdata(), doc.objsize());
+    if (!inserted.isOK()) {
+        return inserted.getStatus();
     }
-    return recordStore_->insertRecord(opCtx, doc.objdata(), doc.objsize());
+    const RecordId id = inserted.getValue();
+    if (Status status = indexCatalog_.indexRecord(opCtx, doc, id); !status.isOK()) {
+        // Undo the record right away, so a caller that ignores the error and commits its unit of
+        // work does not keep an unindexed document.
+        recordStore_->deleteRecord(opCtx, id);
+        return status;
+    }
+    return id;
 }
 
 Status Collection::updateDocument(OperationContext* opCtx, const RecordId& id, const BSONObj& newDoc) {
@@ -42,10 +41,14 @@ Status Collection::updateDocument(OperationContext* opCtx, const RecordId& id, c
     if (newDoc.objsize() > kBSONObjMaxUserSize) {
         return Status(ErrorCodes::BadValue, "Resulting document after update is larger than 16MB");
     }
+    if (Status status = indexCatalog_.updateRecord(opCtx, oldDoc, newDoc, id); !status.isOK()) {
+        return status;
+    }
     return recordStore_->updateRecord(opCtx, id, newDoc.objdata(), newDoc.objsize());
 }
 
 void Collection::deleteDocument(OperationContext* opCtx, const RecordId& id) {
+    indexCatalog_.unindexRecord(opCtx, docFor(opCtx, id), id);
     recordStore_->deleteRecord(opCtx, id);
 }
 
@@ -53,17 +56,13 @@ BSONObj Collection::docFor(OperationContext* opCtx, const RecordId& id) const {
     return recordStore_->dataFor(opCtx, id).toBson();
 }
 
-std::optional<RecordId> Collection::findRecordIdById(OperationContext* opCtx,
-                                                     const BSONElement& id) const {
-    auto cursor = recordStore_->getCursor(opCtx);
-    while (auto record = cursor->next()) {
-        const BSONObj doc = record->data.toBson();
-        // 1, 1.0 and NumberLong(1) are the same _id, just as they are the same index key.
-        if (doc.firstElement().woCompare(id, false) == 0) {
-            return record->id;
-        }
-    }
-    return std::nullopt;
+std::optional<RecordId> Collection::findRecordIdById(OperationContext* opCtx, const BSONElement& id) const {
+    const IndexCatalogEntry* idIndex = indexCatalog_.findIdIndex();
+    invariant(idIndex);
+    BSONObjBuilder key;
+    key.appendAs(id, "");
+    // The index compares like BSON, so 1, 1.0 and NumberLong(1) find the same document.
+    return idIndex->accessMethod()->findSingle(opCtx, key.obj());
 }
 
 } // namespace mongo

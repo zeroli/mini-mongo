@@ -9,6 +9,7 @@
 #include "mongo/db/operation_context.h"
 #include "mongo/db/storage/record_store.h"
 #include "mongo/db/storage/recovery_unit.h"
+#include "mongo/db/storage/sorted_data_interface.h"
 
 namespace mongo {
 
@@ -27,7 +28,16 @@ public:
     // nullptr if the ident does not exist.
     virtual RecordStore* getRecordStore(std::string_view ident) = 0;
 
-    // Drops a table when the unit of work commits; until then it stays readable, so an abort
+    // Creates an empty index table. Rolled back if the unit of work aborts.
+    virtual Status createSortedDataInterface(OperationContext* opCtx,
+                                             std::string_view ident,
+                                             Ordering ordering,
+                                             bool unique) = 0;
+
+    // nullptr if the ident does not exist or is not an index.
+    virtual SortedDataInterface* getSortedDataInterface(std::string_view ident) = 0;
+
+    // Drops a record store or index table when the unit of work commits; until then it stays readable, so an abort
     // has nothing to undo.
     virtual Status dropIdent(OperationContext* opCtx, std::string_view ident) = 0;
 

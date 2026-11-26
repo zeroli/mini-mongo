@@ -174,6 +174,27 @@ void testUpdates() {
     CHECK_EQ(shell.run("db.u.deleteMany({seen: true})"), std::string("{ acknowledged: true, deletedCount: 1 }"));
 }
 
+void testIndexes() {
+    Shell shell;
+    shell.run("db.p.insertMany([{_id: 1, sku: 'a'}, {_id: 2, sku: 'b'}])");
+    CHECK_EQ(shell.run("db.p.createIndex({sku: 1}, {unique: true})"), std::string("sku_1"));
+    CHECK_EQ(shell.run("db.p.createIndexes([{a: 1, b: -1}, {c: 1}])"), std::string("[ \"a_1_b_-1\", \"c_1\" ]"));
+    CHECK_EQ(shell.run("db.p.getIndexes()"),
+             std::string("[ { v: 2, key: { _id: 1 }, name: \"_id_\" }, "
+                         "{ v: 2, key: { sku: 1 }, name: \"sku_1\", unique: true }, "
+                         "{ v: 2, key: { a: 1, b: -1 }, name: \"a_1_b_-1\" }, { v: 2, key: { c: 1 }, name: \"c_1\" } ]"));
+    CHECK_EQ(shell.run("db.p.insertOne({sku: 'a'})"),
+             std::string("MongoServerError[DuplicateKey]: E11000 duplicate key error collection: test.p index: sku_1 "
+                         "dup key: { sku: \"a\" }"));
+    CHECK_EQ(shell.run("db.p.dropIndex('c_1')"), std::string("{ nIndexesWas: 4, ok: 1 }"));
+    CHECK_EQ(shell.run("db.p.dropIndex({a: 1, b: -1})"), std::string("{ nIndexesWas: 3, ok: 1 }"));
+    CHECK_EQ(shell.run("db.p.dropIndex('_id_')"), std::string("MongoServerError[InvalidOptions]: cannot drop _id index"));
+    CHECK_EQ(shell.run("db.p.dropIndexes()"),
+             std::string("{ nIndexesWas: 2, msg: \"non-_id indexes dropped for collection\", ok: 1 }"));
+    CHECK_EQ(shell.run("db.missing.getIndexes()"),
+             std::string("MongoServerError[NamespaceNotFound]: ns does not exist: test.missing"));
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -192,6 +213,7 @@ int main() {
     testFilters();
     testCursorsAndModifiers();
     testUpdates();
+    testIndexes();
     testExit();
     return testing::report("shell_session");
 }

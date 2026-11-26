@@ -4,6 +4,7 @@
 #include "mongo/bson/json.h"
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/catalog/create_collection.h"
+#include "mongo/db/catalog/create_indexes.h"
 #include "mongo/db/dbhelpers.h"
 #include "mongo/db/ops/write_ops.h"
 #include "mongo/db/query/find.h"
@@ -36,6 +37,11 @@ constexpr const char* kHelp =
     "  db.<coll>.replaceOne(filter, doc, [{upsert: true}])\n"
     "  db.<coll>.deleteOne(filter)       delete the first match\n"
     "  db.<coll>.deleteMany(filter)      delete all matches\n"
+    "  db.<coll>.createIndex(keys, [{unique, sparse, name}])\n"
+    "  db.<coll>.createIndexes([keys...], [options])\n"
+    "  db.<coll>.getIndexes()            list the indexes\n"
+    "  db.<coll>.dropIndex(nameOrKeys)   drop one index\n"
+    "  db.<coll>.dropIndexes([names])    drop all indexes but _id (or the given ones)\n"
     "  db.<coll>.drop()                  drop the collection\n"
     "  exit                              quit the shell";
 
@@ -442,6 +448,65 @@ std::string ShellSession::executeCollectionMethod(std::string_view collection,
     if (method == "drop") {
         // Like mongosh: false instead of an error when the collection does not exist.
         return dropCollection(op, nss).isOK() ? "true" : "false";
+    }
+    if (method == "createIndex" || method == "createIndexes") {
+        // mongosh turns each key pattern into a full spec, naming it after its fields.
+        std::vector<BSONObj> keyPatterns;
+        if (method == "createIndex") {
+            keyPatterns.push_back(requiredObjectArg(args, 0, method));
+        } else {
+            const BSONElement list = arg(args, 0);
+            uassert(ErrorCodes::TypeMismatch, "createIndexes requires an array of key patterns", list.type() == Array);
+            for (const BSONElement& keys : list.embeddedObject()) {
+                uassert(ErrorCodes::TypeMismatch, "createIndexes: key patterns must be objects", keys.type() == Object);
+                keyPatterns.push_back(keys.embeddedObject());
+            }
+        }
+        const BSONObj options = optionalObjectArg(args, 1, method);
+        std::vector<BSONObj> specs;
+        BSONArrayBuilder names;
+        for (const BSONObj& keys : keyPatterns) {
+            BSONObjBuilder spec;
+            spec.append("key", keys);
+            const std::string name = options.hasField("name") && method == "createIndex"
+                ? options["name"].str()
+                : IndexDescriptor::makeIndexName(keys);
+            spec.append("name", name);
+            for (const BSONElement& option : options) {
+                if (option.fieldNameStringData() != "name") {
+                    spec.append(option);
+                }
+            }
+            specs.push_back(spec.obj());
+            names.append(name);
+        }
+        uassertStatusOK(createIndexes(op, nss, specs));
+        if (method == "createIndex") {
+            return specs.front()["name"].str();
+        }
+        std::string out;
+        names.arr().toString(out, true, 0);
+        return out;
+    }
+    if (method == "getIndexes") {
+        const Collection* coll = CollectionCatalog::get(op)->lookupCollectionByNamespace(nss);
+        uassert(ErrorCodes::NamespaceNotFound, "ns does not exist: " + nss.ns(), coll);
+        BSONArrayBuilder specs;
+        for (const IndexCatalogEntry* entry : coll->getIndexCatalog()->getEntries()) {
+            specs.append(entry->descriptor()->infoObj());
+        }
+        std::string out;
+        specs.arr().toString(out, true, 0);
+        return out;
+    }
+    if (method == "dropIndex" || method == "dropIndexes") {
+        BSONElement index = arg(args, 0);
+        const BSONObj all = BSON("0" << "*");
+        if (index.eoo()) {
+            uassert(ErrorCodes::BadValue, "dropIndex requires an index name or key pattern", method == "dropIndexes");
+            index = all.firstElement();
+        }
+        return uassertStatusOK(dropIndexes(op, nss, index)).toString();
     }
     throw SyntaxError("db." + std::string(collection) + "." + std::string(method) + " is not a function");
 }

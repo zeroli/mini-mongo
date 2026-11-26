@@ -29,9 +29,13 @@ add_library(minimongo_core STATIC
   src/mongo/db/catalog/collection.cpp
   src/mongo/db/catalog/collection_catalog.cpp
   src/mongo/db/catalog/create_collection.cpp
+  src/mongo/db/catalog/create_indexes.cpp
+  src/mongo/db/catalog/index_catalog.cpp
+  src/mongo/db/catalog/index_key_validate.cpp
   src/mongo/db/cursor_manager.cpp
   src/mongo/db/dbhelpers.cpp
   src/mongo/db/exec/collection_scan.cpp
+  src/mongo/db/exec/idhack.cpp
   src/mongo/db/exec/limit_skip.cpp
   src/mongo/db/exec/plan_stage.cpp
   src/mongo/db/exec/projection.cpp
@@ -39,6 +43,9 @@ add_library(minimongo_core STATIC
   src/mongo/db/exec/working_set.cpp
   src/mongo/db/exec/write_stages.cpp
   src/mongo/db/field_ref.cpp
+  src/mongo/db/index/btree_key_generator.cpp
+  src/mongo/db/index/index_access_method.cpp
+  src/mongo/db/index/index_descriptor.cpp
   src/mongo/db/matcher/expression.cpp
   src/mongo/db/matcher/expression_array.cpp
   src/mongo/db/matcher/expression_leaf.cpp
@@ -56,6 +63,8 @@ add_library(minimongo_core STATIC
   src/mongo/db/query/sort_pattern.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
   src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp
+  src/mongo/db/storage/ephemeral/ephemeral_sorted_data_interface.cpp
+  src/mongo/db/storage/key_string.cpp
   src/mongo/db/storage/record_store.cpp
   src/mongo/db/storage/recovery_unit.cpp
   src/mongo/db/storage/write_unit_of_work.cpp

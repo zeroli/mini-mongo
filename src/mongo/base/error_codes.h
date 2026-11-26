@@ -32,9 +32,15 @@ namespace mongo {
     X(EmptyFieldName, 56)         \
     X(CommandNotFound, 59)        \
     X(ImmutableField, 66)         \
+    X(CannotCreateIndex, 67)      \
+    X(IndexAlreadyExists, 68)     \
     X(InvalidOptions, 72)         \
     X(InvalidNamespace, 73)       \
+    X(IndexOptionsConflict, 85)   \
+    X(IndexKeySpecsConflict, 86)  \
+    X(CannotIndexParallelArrays, 171) \
     X(QueryPlanKilled, 175)       \
+    X(InvalidIndexSpecificationOption, 197) \
     X(NotImplemented, 238)        \
     X(QueryExceededMemoryLimitNoDiskUseAllowed, 292) \
     X(BSONObjectTooLarge, 10334)  \

@@ -4,6 +4,7 @@
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/dbhelpers.h"
 #include "mongo/db/exec/collection_scan.h"
+#include "mongo/db/exec/idhack.h"
 #include "mongo/db/exec/write_stages.h"
 #include "mongo/db/matcher/expression_parser.h"
 #include "mongo/db/ops/insert.h"
@@ -22,6 +23,18 @@ void runToCompletion(PlanStage& root) {
 
 const MatchExpression* filterOrNull(const MatchExpression& query) {
     return query.matchType() == MatchExpression::AND && query.numChildren() == 0 ? nullptr : &query;
+}
+
+// The stage that finds the documents to write: IDHACK for {_id: value}, a scan otherwise.
+std::unique_ptr<PlanStage> makeScan(OperationContext* opCtx,
+                                    const Collection* collection,
+                                    WorkingSet* workingSet,
+                                    const BSONObj& rawQuery,
+                                    const MatchExpression& query) {
+    if (IDHackStage::supportsQuery(rawQuery)) {
+        return std::make_unique<IDHackStage>(opCtx, collection, workingSet, rawQuery);
+    }
+    return std::make_unique<CollectionScan>(opCtx, collection, workingSet, filterOrNull(query));
 }
 
 } // namespace
@@ -47,7 +60,7 @@ StatusWith<UpdateResult> performUpdate(OperationContext* opCtx, const UpdateRequ
         Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
         if (collection) {
             WorkingSet workingSet;
-            auto scan = std::make_unique<CollectionScan>(opCtx, collection, &workingSet, filterOrNull(*query.getValue()));
+            auto scan = makeScan(opCtx, collection, &workingSet, request.query, *query.getValue());
             UpdateStage update(opCtx, &workingSet, std::move(scan), collection, driver.getValue().get(),
                                query.getValue().get(), request.multi);
             runToCompletion(update);
@@ -78,7 +91,7 @@ StatusWith<long long> performDelete(OperationContext* opCtx, const DeleteRequest
     }
     try {
         WorkingSet workingSet;
-        auto scan = std::make_unique<CollectionScan>(opCtx, collection, &workingSet, filterOrNull(*query.getValue()));
+        auto scan = makeScan(opCtx, collection, &workingSet, request.query, *query.getValue());
         DeleteStage remove(opCtx, &workingSet, std::move(scan), collection, request.multi);
         runToCompletion(remove);
         return remove.numDeleted();

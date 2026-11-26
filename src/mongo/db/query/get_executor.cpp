@@ -1,6 +1,7 @@
 #include "mongo/db/query/get_executor.h"
 
 #include "mongo/db/exec/collection_scan.h"
+#include "mongo/db/exec/idhack.h"
 #include "mongo/db/exec/limit_skip.h"
 #include "mongo/db/exec/projection.h"
 #include "mongo/db/exec/sort.h"
@@ -23,8 +24,12 @@ std::unique_ptr<PlanExecutor> getExecutorFind(OperationContext* opCtx,
     const MatchExpression* filter =
         query->root()->matchType() == MatchExpression::AND && query->root()->numChildren() == 0 ? nullptr
                                                                                                   : query->root();
-    std::unique_ptr<PlanStage> root =
-        std::make_unique<CollectionScan>(opCtx, collection, workingSet.get(), filter);
+    std::unique_ptr<PlanStage> root;
+    if (IDHackStage::supportsQuery(request.filter)) {
+        root = std::make_unique<IDHackStage>(opCtx, collection, workingSet.get(), request.filter);
+    } else {
+        root = std::make_unique<CollectionScan>(opCtx, collection, workingSet.get(), filter);
+    }
 
     if (!query->sortPattern().empty()) {
         // The sort only needs to keep the first skip + limit results.

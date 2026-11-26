@@ -8,8 +8,8 @@
 
 namespace mongo {
 
-// Creates an empty collection with its own storage table. Fails with InvalidNamespace for bad
-// names and NamespaceExists if the collection is already there.
+// Creates an empty collection with its own storage table and its _id index. Fails with
+// InvalidNamespace for bad names and NamespaceExists if the collection is already there.
 Status createCollection(OperationContext* opCtx, const NamespaceString& nss);
 
 // Fails with NamespaceNotFound if the collection does not exist.

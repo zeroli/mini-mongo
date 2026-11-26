@@ -24,7 +24,15 @@ Status createCollection(OperationContext* opCtx, const NamespaceString& nss) {
     if (Status status = engine->createRecordStore(opCtx, ident); !status.isOK()) {
         return status;
     }
-    catalog->registerCollection(opCtx, std::make_shared<Collection>(nss, engine->getRecordStore(ident)));
+    auto collection = std::make_shared<Collection>(nss, engine->getRecordStore(ident));
+    Collection* registered = collection.get();
+    // Register first: rollbacks run in reverse, so the index rollback runs while the collection
+    // is still alive.
+    catalog->registerCollection(opCtx, std::move(collection));
+    if (Status status = registered->getIndexCatalog()->createIndex(opCtx, IndexDescriptor::idIndexSpec());
+        !status.isOK()) {
+        return status;
+    }
     wuow.commit();
     return Status::OK();
 }
@@ -36,14 +44,20 @@ Status dropCollection(OperationContext* opCtx, const NamespaceString& nss) {
         return Status(ErrorCodes::NamespaceNotFound, "ns not found: " + nss.ns());
     }
     const std::string ident = collection->getRecordStore()->ident();
+    KVEngine* engine = opCtx->getServiceContext()->getStorageEngine();
 
     WriteUnitOfWork wuow(opCtx);
-    catalog->deregisterCollection(opCtx, nss);
-    // The table itself goes away only when the unit of work commits.
-    if (Status status = opCtx->getServiceContext()->getStorageEngine()->dropIdent(opCtx, ident);
-        !status.isOK()) {
+    // The tables themselves go away only when the unit of work commits.
+    for (const IndexCatalogEntry* index : collection->getIndexCatalog()->getEntries()) {
+        if (Status status = engine->dropIdent(opCtx, index->accessMethod()->getSortedDataInterface()->ident());
+            !status.isOK()) {
+            return status;
+        }
+    }
+    if (Status status = engine->dropIdent(opCtx, ident); !status.isOK()) {
         return status;
     }
+    catalog->deregisterCollection(opCtx, nss);
     wuow.commit();
     return Status::OK();
 }
