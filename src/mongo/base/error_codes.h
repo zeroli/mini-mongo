@@ -39,6 +39,7 @@ namespace mongo {
     X(IndexOptionsConflict, 85)   \
     X(IndexKeySpecsConflict, 86)  \
     X(CannotIndexParallelArrays, 171) \
+    X(InvalidPipelineOperator, 168) \
     X(QueryPlanKilled, 175)       \
     X(InvalidIndexSpecificationOption, 197) \
     X(NotImplemented, 238)        \

@@ -204,6 +204,21 @@ void testIndexes() {
              std::string("MongoServerError[NamespaceNotFound]: ns does not exist: test.missing"));
 }
 
+void testAggregate() {
+    Shell shell;
+    shell.run("db.o.insertMany([{_id: 1, item: 'a', qty: 2}, {_id: 2, item: 'b', qty: 5}, {_id: 3, item: 'a', qty: 7}])");
+    CHECK_EQ(shell.run("db.o.aggregate([{$group: {_id: '$item', total: {$sum: '$qty'}}}, {$sort: {total: -1}}])"),
+             std::string("{ _id: \"a\", total: 9 }\n{ _id: \"b\", total: 5 }"));
+    CHECK_EQ(shell.run("db.o.countDocuments({item: 'a'})"), std::string("2"));
+    CHECK_EQ(shell.run("db.o.countDocuments({item: 'z'})"), std::string("0"));
+    const std::string explain = shell.run("db.o.aggregate([{$match: {qty: 5}}, {$count: 'n'}], {explain: true})");
+    CHECK(explain.find("{ $group: { _id: null, n: { $sum: 1 } } }, { $project: { _id: 0 } }") != std::string::npos);
+    CHECK_EQ(shell.run("db.o.aggregate([{$bogus: 1}])"),
+             std::string("MongoServerError[Location40324]: Unrecognized pipeline stage name: '$bogus'"));
+    CHECK_EQ(shell.run("db.o.aggregate([], {cursor: {}})"),
+             std::string("MongoServerError[Location40415]: BSON field 'aggregate.cursor' is an unknown field."));
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -223,6 +238,7 @@ int main() {
     testCursorsAndModifiers();
     testUpdates();
     testIndexes();
+    testAggregate();
     testExit();
     return testing::report("shell_session");
 }

@@ -7,6 +7,7 @@
 #include "mongo/db/catalog/create_indexes.h"
 #include "mongo/db/dbhelpers.h"
 #include "mongo/db/ops/write_ops.h"
+#include "mongo/db/pipeline/pipeline.h"
 #include "mongo/db/query/find.h"
 #include "mongo/db/query/get_executor.h"
 #include "mongo/util/assert_util.h"
@@ -32,6 +33,7 @@ constexpr const char* kHelp =
     "  it                                show more results of the last find\n"
     "  db.<coll>.findOne([filter], [proj]) first matching document\n"
     "  db.<coll>.countDocuments([filter]) number of matching documents\n"
+    "  db.<coll>.aggregate([stages], [{explain: true}])  run an aggregation pipeline\n"
     "  db.<coll>.updateOne(filter, update, [{upsert: true}])\n"
     "  db.<coll>.updateMany(filter, update, [{upsert: true}])\n"
     "  db.<coll>.replaceOne(filter, doc, [{upsert: true}])\n"
@@ -419,7 +421,24 @@ std::string ShellSession::executeCollectionMethod(std::string_view collection,
         return response.batch.empty() ? "null" : response.batch.front().toString();
     }
     if (method == "countDocuments") {
-        return std::to_string(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))).size());
+        // Like mongosh: [{$match: filter}, {$group: {_id: 1, n: {$sum: 1}}}].
+        const BSONObj pipeline = BSON("" << BSON_ARRAY(BSON("$match" << optionalObjectArg(args, 0, method))
+                                                       << BSON("$group" << BSON("_id" << 1 << "n" << BSON("$sum" << 1)))));
+        const auto results = uassertStatusOK(runAggregate(op, nss, pipeline.firstElement()));
+        return results.empty() ? "0" : results.front()["n"].toString(false);
+    }
+    if (method == "aggregate") {
+        const BSONElement pipeline = arg(args, 0);
+        const BSONObj options = optionalObjectArg(args, 1, method);
+        for (const BSONElement& option : options) {
+            uassert(static_cast<ErrorCodes::Error>(40415),
+                    "BSON field 'aggregate." + std::string(option.fieldNameStringData()) + "' is an unknown field.",
+                    option.fieldNameStringData() == "explain");
+        }
+        if (options["explain"].trueValue()) {
+            return uassertStatusOK(explainAggregate(op, nss, pipeline)).toString();
+        }
+        return joinLines(uassertStatusOK(runAggregate(op, nss, pipeline)));
     }
     if (method == "deleteOne" || method == "deleteMany") {
         DeleteRequest request{nss, requiredObjectArg(args, 0, method), method == "deleteMany"};

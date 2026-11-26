@@ -4,10 +4,10 @@
 
 namespace mongo {
 
-inline constexpr const char* kMiniMongoVersion = "0.11.0";
+inline constexpr const char* kMiniMongoVersion = "0.12.0";
 
 // The learning step this build corresponds to (see README.md).
-inline constexpr int kCurrentStep = 11;
+inline constexpr int kCurrentStep = 12;
 
 // Same prefix as `mongod --version` in MongoDB: "db version v<version>".
 inline std::string versionString() {

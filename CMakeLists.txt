@@ -57,6 +57,12 @@ add_library(minimongo_core STATIC
   src/mongo/db/namespace_string.cpp
   src/mongo/db/ops/insert.cpp
   src/mongo/db/ops/write_ops.cpp
+  src/mongo/db/pipeline/accumulator.cpp
+  src/mongo/db/pipeline/document_source.cpp
+  src/mongo/db/pipeline/expression.cpp
+  src/mongo/db/pipeline/pipeline.cpp
+  src/mongo/db/pipeline/projection_executor.cpp
+  src/mongo/db/pipeline/value.cpp
   src/mongo/db/query/canonical_query.cpp
   src/mongo/db/query/find.cpp
   src/mongo/db/query/find_command.cpp
