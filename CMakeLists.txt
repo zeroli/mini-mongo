@@ -31,6 +31,11 @@ add_library(minimongo_core STATIC
   src/mongo/db/catalog/create_collection.cpp
   src/mongo/db/dbhelpers.cpp
   src/mongo/db/field_ref.cpp
+  src/mongo/db/matcher/expression.cpp
+  src/mongo/db/matcher/expression_array.cpp
+  src/mongo/db/matcher/expression_leaf.cpp
+  src/mongo/db/matcher/expression_parser.cpp
+  src/mongo/db/matcher/path.cpp
   src/mongo/db/namespace_string.cpp
   src/mongo/db/ops/insert.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp

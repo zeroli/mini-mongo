@@ -61,8 +61,8 @@ void testErrors() {
     CHECK_EQ(shell.run("db.users.countDocuments()"), std::string("2"));
     CHECK_EQ(shell.run("db.users.insertOne({_id: [1]})"),
              std::string("MongoServerError[InvalidIdField]: The '_id' value cannot be of type array"));
-    CHECK_EQ(shell.run("db.users.find({a: 1})"),
-             std::string("MongoServerError[NotImplemented]: find does not support query filters until Step 7"));
+    CHECK_EQ(shell.run("db.users.find({a: {$bogus: 1}})"),
+             std::string("MongoServerError[BadValue]: unknown operator: $bogus"));
     CHECK_EQ(shell.run("db.users.insertOne(5)"),
              std::string("MongoServerError[TypeMismatch]: insertOne argument 0 must be an object"));
     CHECK_EQ(shell.run("db.users.insertOne({a: })").substr(0, 13), std::string("SyntaxError: "));
@@ -100,6 +100,21 @@ void testCollectionsAndDatabases() {
     CHECK_EQ(shell.run("show dbs"), std::string("test"));
 }
 
+void testFilters() {
+    Shell shell;
+    shell.run("db.p.insertMany([{_id: 1, name: 'Ann', age: 31, tags: ['a', 'b']}, "
+              "{_id: 2, name: 'Bob', age: 25, tags: ['b']}, {_id: 3, name: 'Cy', age: 40}])");
+    CHECK_EQ(shell.run("db.p.find({age: {$gt: 30}})"),
+             std::string("{ _id: 1, name: \"Ann\", age: 31, tags: [ \"a\", \"b\" ] }\n"
+                         "{ _id: 3, name: \"Cy\", age: 40 }"));
+    CHECK_EQ(shell.run("db.p.findOne({tags: 'b'})"),
+             std::string("{ _id: 1, name: \"Ann\", age: 31, tags: [ \"a\", \"b\" ] }"));
+    CHECK_EQ(shell.run("db.p.countDocuments({tags: {$exists: false}})"), std::string("1"));
+    CHECK_EQ(shell.run("db.p.countDocuments({$or: [{name: /^a/i}, {age: {$lt: 30}}]})"), std::string("2"));
+    CHECK_EQ(shell.run("db.p.deleteMany({age: {$gte: 30}})"), std::string("{ acknowledged: true, deletedCount: 2 }"));
+    CHECK_EQ(shell.run("db.p.find()"), std::string("{ _id: 2, name: \"Bob\", age: 25, tags: [ \"b\" ] }"));
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -115,6 +130,7 @@ int main() {
     testErrors();
     testDeleteAndDrop();
     testCollectionsAndDatabases();
+    testFilters();
     testExit();
     return testing::report("shell_session");
 }

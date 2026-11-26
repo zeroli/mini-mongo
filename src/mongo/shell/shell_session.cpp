@@ -20,10 +20,11 @@ constexpr const char* kHelp =
     "  db.dropDatabase()                 drop the current database\n"
     "  db.<coll>.insertOne(doc)          insert a document\n"
     "  db.<coll>.insertMany([docs])      insert documents in order\n"
-    "  db.<coll>.find()                  list all documents\n"
-    "  db.<coll>.findOne([{_id: v}])     first document, or the one with that _id\n"
-    "  db.<coll>.countDocuments()        number of documents\n"
-    "  db.<coll>.deleteOne({_id: v})     delete by _id\n"
+    "  db.<coll>.find([filter])          list matching documents\n"
+    "  db.<coll>.findOne([filter])       first matching document\n"
+    "  db.<coll>.countDocuments([filter]) number of matching documents\n"
+    "  db.<coll>.deleteOne(filter)       delete the first match\n"
+    "  db.<coll>.deleteMany(filter)      delete all matches\n"
     "  db.<coll>.drop()                  drop the collection\n"
     "  exit                              quit the shell";
 
@@ -72,20 +73,6 @@ BSONObj requiredObjectArg(const BSONObj& args, int index, std::string_view metho
             std::string(method) + " requires argument " + std::to_string(index),
             !arg(args, index).eoo());
     return optionalObjectArg(args, index, method);
-}
-
-// Returns the _id element of a filter shaped exactly like {_id: <value>}.
-BSONElement requireIdFilter(const BSONObj& filter, std::string_view method) {
-    uassert(ErrorCodes::NotImplemented,
-            std::string(method) + " only supports {_id: <value>} filters until Step 7",
-            filter.nFields() == 1 && filter.firstElement().fieldNameStringData() == "_id");
-    return filter.firstElement();
-}
-
-void requireEmptyFilter(const BSONObj& filter, std::string_view method) {
-    uassert(ErrorCodes::NotImplemented,
-            std::string(method) + " does not support query filters until Step 7",
-            filter.isEmpty());
 }
 
 std::string joinLines(const std::vector<BSONObj>& docs) {
@@ -236,25 +223,18 @@ std::string ShellSession::executeCollectionMethod(std::string_view collection,
         return result.obj().toString();
     }
     if (method == "find") {
-        requireEmptyFilter(optionalObjectArg(args, 0, method), method);
-        return joinLines(Helpers::findAll(op, nss));
+        return joinLines(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))));
     }
     if (method == "findOne") {
-        const BSONObj filter = optionalObjectArg(args, 0, method);
-        if (filter.isEmpty()) {
-            const auto docs = Helpers::findAll(op, nss);
-            return docs.empty() ? "null" : docs.front().toString();
-        }
-        const auto doc = Helpers::findById(op, nss, requireIdFilter(filter, method));
-        return doc ? doc->toString() : "null";
+        const auto docs = uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method), 1));
+        return docs.empty() ? "null" : docs.front().toString();
     }
     if (method == "countDocuments") {
-        requireEmptyFilter(optionalObjectArg(args, 0, method), method);
-        return std::to_string(Helpers::count(op, nss));
+        return std::to_string(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))).size());
     }
-    if (method == "deleteOne") {
+    if (method == "deleteOne" || method == "deleteMany") {
         const BSONObj filter = requiredObjectArg(args, 0, method);
-        const long long deleted = Helpers::deleteById(op, nss, requireIdFilter(filter, method));
+        const long long deleted = uassertStatusOK(Helpers::deleteMatching(op, nss, filter, method == "deleteOne"));
         return BSON("acknowledged" << true << "deletedCount" << deleted).toString();
     }
     if (method == "drop") {
