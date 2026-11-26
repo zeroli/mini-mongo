@@ -1,11 +1,15 @@
 // Entry point of the mini-mongo server. MongoDB's equivalent is src/mongo/db/mongod_main.cpp.
 
+#include <chrono>
 #include <csignal>
 #include <iostream>
+#include <memory>
 #include <string>
 
 #include "mongo/db/service_context.h"
+#include "mongo/db/storage/durable/durable_kv_engine.h"
 #include "mongo/db/storage/ephemeral/ephemeral_kv_engine.h"
+#include "mongo/db/storage/storage_background_tasks.h"
 #include "mongo/transport/transport_server.h"
 #include "mongo/util/assert_util.h"
 #include "mongo/util/version.h"
@@ -26,23 +30,58 @@ void printHelp() {
     std::cout << "Usage: mongod [options]\n"
                  "  --port <n>        listen on port n (default 27017; 0 picks a free port)\n"
                  "  --bind_ip <addr>  listen on this IPv4 address (default 127.0.0.1)\n"
+                 "  --dbpath <dir>    directory for data files (default data/db; must exist)\n"
+                 "  --storageEngine <name>\n"
+                 "                    durable (default) or ephemeral (in memory, lost on exit)\n"
+                 "  --syncdelay <s>   seconds between checkpoints (default 60)\n"
+                 "  --journalCommitInterval <ms>\n"
+                 "                    milliseconds between journal syncs (default 100)\n"
                  "  --help            show this usage information\n"
                  "  --version         show version information\n";
 }
 
-int parsePort(const std::string& text) {
+int parseInt(const std::string& option, const std::string& text, int min, int max) {
+    int value = 0;
     try {
-        const int port = std::stoi(text);
-        uassert(ErrorCodes::BadValue, "port must be between 0 and 65535: " + text, port >= 0 && port <= 65535);
-        return port;
+        value = std::stoi(text);
     } catch (const std::logic_error&) {
-        uasserted(ErrorCodes::BadValue, "invalid port: " + text);
+        uasserted(ErrorCodes::BadValue, "invalid value for " + option + ": " + text);
     }
+    uassert(ErrorCodes::BadValue,
+            option + " must be between " + std::to_string(min) + " and " + std::to_string(max) + ": " + text,
+            value >= min && value <= max);
+    return value;
+}
+
+std::unique_ptr<KVEngine> openStorageEngine(const std::string& name, const std::string& dbpath) {
+    if (name == "ephemeral") {
+        std::cerr << "storage engine: ephemeral (data is lost on exit)" << std::endl;
+        return std::make_unique<EphemeralKVEngine>();
+    }
+    uassert(ErrorCodes::BadValue, "unknown storage engine: " + name, name == "durable");
+    auto engine = std::make_unique<DurableKVEngine>(dbpath);
+    const DurableKVEngine::RecoveryStats& stats = engine->recoveryStats();
+    std::cerr << "storage engine: durable, dbpath " << dbpath << '\n'
+              << "recovery: " << (stats.fromCheckpoint ? "loaded checkpoint at lsn " + std::to_string(stats.checkpointLsn)
+                                                       : std::string("no checkpoint"))
+              << ", replayed " << stats.entriesApplied << " journal entries";
+    if (stats.entriesSkipped > 0) {
+        std::cerr << ", skipped " << stats.entriesSkipped << " already in the checkpoint";
+    }
+    if (stats.tornBytes > 0) {
+        std::cerr << ", discarded " << stats.tornBytes << " torn bytes";
+    }
+    std::cerr << std::endl;
+    return engine;
 }
 
 int mongodMain(int argc, char* argv[]) {
     int port = 27017;
     std::string bindIp = "127.0.0.1";
+    std::string dbpath = "data/db";
+    std::string storageEngine = "durable";
+    int syncDelaySeconds = 60;
+    int journalCommitIntervalMillis = 100;
     for (int i = 1; i < argc; ++i) {
         const std::string option{argv[i]};
         if (option == "--help" || option == "-h") {
@@ -54,29 +93,49 @@ int mongodMain(int argc, char* argv[]) {
             return 0;
         }
         if (option == "--port" && i + 1 < argc) {
-            port = parsePort(argv[++i]);
+            port = parseInt(option, argv[++i], 0, 65535);
             continue;
         }
         if (option == "--bind_ip" && i + 1 < argc) {
             bindIp = argv[++i];
             continue;
         }
+        if (option == "--dbpath" && i + 1 < argc) {
+            dbpath = argv[++i];
+            continue;
+        }
+        if (option == "--storageEngine" && i + 1 < argc) {
+            storageEngine = argv[++i];
+            continue;
+        }
+        if (option == "--syncdelay" && i + 1 < argc) {
+            syncDelaySeconds = parseInt(option, argv[++i], 1, 9'999'999);
+            continue;
+        }
+        if (option == "--journalCommitInterval" && i + 1 < argc) {
+            journalCommitIntervalMillis = parseInt(option, argv[++i], 1, 500);
+            continue;
+        }
         uasserted(ErrorCodes::BadValue, "unrecognised option: " + option);
     }
 
-    ServiceContext service(std::make_unique<EphemeralKVEngine>());
+    std::cerr << versionString() << std::endl;
+    ServiceContext service(openStorageEngine(storageEngine, dbpath));
+    StorageBackgroundTasks storageTasks(&service, std::chrono::milliseconds(journalCommitIntervalMillis),
+                                        std::chrono::seconds(syncDelaySeconds));
     TransportServer server(&service, bindIp, port, true);
     server.start();
     gServiceForSignals = &service;
     std::signal(SIGINT, handleSignal);
     std::signal(SIGTERM, handleSignal);
-    std::cerr << versionString() << '\n'
-              << "storage engine: ephemeral (data is lost on exit)\n"
-              << "Waiting for connections on " << bindIp << ":" << server.port() << std::endl;
+    std::cerr << "Waiting for connections on " << bindIp << ":" << server.port() << std::endl;
 
     service.waitForShutdown();
     std::cerr << "shutting down" << std::endl;
     server.shutdown();
+    storageTasks.shutdown();
+    // A clean shutdown leaves an empty journal, so the next start has nothing to replay.
+    service.checkpoint();
     gServiceForSignals = nullptr;
     std::cerr << "now exiting" << std::endl;
     return 0;

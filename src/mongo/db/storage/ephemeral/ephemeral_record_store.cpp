@@ -8,12 +8,6 @@ namespace mongo {
 
 namespace {
 
-SharedBuffer copyBytes(const char* data, int size) {
-    SharedBuffer buffer = SharedBuffer::allocate(size);
-    std::memcpy(buffer.get(), data, size);
-    return buffer;
-}
-
 void assertInUnitOfWork(OperationContext* opCtx) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
 }
@@ -30,6 +24,7 @@ public:
         if (exhausted_) {
             return std::nullopt;
         }
+        std::lock_guard<std::mutex> guard(store_->mutex_);
         const auto& records = store_->records_;
         auto it = records.end();
         if (forward_) {
@@ -51,6 +46,7 @@ public:
     std::optional<Record> seekExact(const RecordId& id) override {
         exhausted_ = false;
         lastId_ = id;
+        std::lock_guard<std::mutex> guard(store_->mutex_);
         const auto it = store_->records_.find(id);
         if (it == store_->records_.end()) {
             return std::nullopt;
@@ -71,15 +67,24 @@ private:
     bool exhausted_ = false;
 };
 
+EphemeralRecordStore::StoredRecord EphemeralRecordStore::copyRecord(const char* data, int size) {
+    SharedBuffer buffer = SharedBuffer::allocate(size);
+    std::memcpy(buffer.get(), data, size);
+    return StoredRecord{std::move(buffer), size};
+}
+
 long long EphemeralRecordStore::numRecords(OperationContext*) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     return static_cast<long long>(records_.size());
 }
 
 long long EphemeralRecordStore::dataSize(OperationContext*) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     return dataSize_;
 }
 
 bool EphemeralRecordStore::findRecord(OperationContext*, const RecordId& id, RecordData* out) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = records_.find(id);
     if (it == records_.end()) {
         return false;
@@ -111,10 +116,14 @@ StatusWith<RecordId> EphemeralRecordStore::insertRecord(OperationContext* opCtx,
                                                         const char* data,
                                                         int size) {
     assertInUnitOfWork(opCtx);
+    std::lock_guard<std::mutex> guard(mutex_);
     // Ids are never reused, even if this insert rolls back.
     const RecordId id(nextId_++);
-    putRecord(id, StoredRecord{copyBytes(data, size), size});
-    opCtx->recoveryUnit()->onRollback([this, id] { eraseRecord(id); });
+    putRecord(id, copyRecord(data, size));
+    opCtx->recoveryUnit()->onRollback([this, id] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        eraseRecord(id);
+    });
     return id;
 }
 
@@ -123,32 +132,42 @@ Status EphemeralRecordStore::updateRecord(OperationContext* opCtx,
                                           const char* data,
                                           int size) {
     assertInUnitOfWork(opCtx);
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = records_.find(id);
     if (it == records_.end()) {
         return Status(ErrorCodes::NoSuchKey, "no record with " + id.toString());
     }
     StoredRecord previous = it->second;
-    putRecord(id, StoredRecord{copyBytes(data, size), size});
-    opCtx->recoveryUnit()->onRollback([this, id, previous] { putRecord(id, previous); });
+    putRecord(id, copyRecord(data, size));
+    opCtx->recoveryUnit()->onRollback([this, id, previous] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        putRecord(id, previous);
+    });
     return Status::OK();
 }
 
 void EphemeralRecordStore::deleteRecord(OperationContext* opCtx, const RecordId& id) {
     assertInUnitOfWork(opCtx);
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = records_.find(id);
     invariant(it != records_.end());
     StoredRecord previous = it->second;
     eraseRecord(id);
-    opCtx->recoveryUnit()->onRollback([this, id, previous] { putRecord(id, previous); });
+    opCtx->recoveryUnit()->onRollback([this, id, previous] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        putRecord(id, previous);
+    });
 }
 
 Status EphemeralRecordStore::truncate(OperationContext* opCtx) {
     assertInUnitOfWork(opCtx);
+    std::lock_guard<std::mutex> guard(mutex_);
     auto previousRecords = std::make_shared<std::map<RecordId, StoredRecord>>(std::move(records_));
     const long long previousDataSize = dataSize_;
     records_.clear();
     dataSize_ = 0;
     opCtx->recoveryUnit()->onRollback([this, previousRecords, previousDataSize] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
         records_ = std::move(*previousRecords);
         dataSize_ = previousDataSize;
     });

@@ -79,8 +79,8 @@ void testIdIndexOnCreate() {
     const IndexCatalogEntry* idIndex = f.collection()->getIndexCatalog()->findIdIndex();
     CHECK_EQ(idIndex->descriptor()->infoObj().toString(), std::string("{ v: 2, key: { _id: 1 }, name: \"_id_\" }"));
     CHECK(idIndex->descriptor()->unique());
-    // One record store and one index table.
-    CHECK_EQ(f.service.getStorageEngine()->getAllIdents().size(), 2u);
+    // One record store and one index table, besides the durable catalog.
+    CHECK_EQ(f.service.getStorageEngine()->getAllIdents().size(), 3u);
 
     f.insert("[{_id: 2}, {_id: 'x'}, {_id: 1}]");
     CHECK_EQ(f.entries("_id_"), std::string("1@3 2@1 \"x\"@2"));
@@ -258,7 +258,7 @@ void testDropIndexes() {
 
     // Index tables are dropped with their collection.
     CHECK(dropCollection(f.op(), kNss).isOK());
-    CHECK(f.service.getStorageEngine()->getAllIdents().empty());
+    CHECK(f.service.getStorageEngine()->getAllIdents() == std::vector<std::string>{DurableCatalog::kIdent});
 }
 
 void testIndexChangesRollBack() {
@@ -270,7 +270,7 @@ void testIndexChangesRollBack() {
         CHECK_EQ(f.indexNames(), std::string("_id_ a_1"));
     }
     CHECK_EQ(f.indexNames(), std::string("_id_"));
-    CHECK_EQ(f.service.getStorageEngine()->getAllIdents().size(), 2u);
+    CHECK_EQ(f.service.getStorageEngine()->getAllIdents().size(), 3u);
 
     CHECK(f.createIndex("{key: {a: 1}, name: 'a_1'}").isOK());
     {

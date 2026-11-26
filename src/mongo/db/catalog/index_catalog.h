@@ -71,6 +71,9 @@ public:
 
     Status dropIndex(OperationContext* opCtx, const std::string& name);
 
+    // At startup: registers an index whose table already exists, as listed in the durable catalog.
+    void addExistingIndex(OperationContext* opCtx, const BSONObj& spec, SortedDataInterface* sorted);
+
     const IndexCatalogEntry* findIndexByName(std::string_view name) const;
     std::vector<const IndexCatalogEntry*> findIndexesByKeyPattern(const BSONObj& keyPattern) const;
     const IndexCatalogEntry* findIdIndex() const;

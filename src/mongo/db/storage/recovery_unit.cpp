@@ -43,6 +43,7 @@ void RecoveryUnit::beginUnitOfWork() {
 
 void RecoveryUnit::commitUnitOfWork() {
     invariant(inUnitOfWork_);
+    doCommitUnitOfWork();
     // Detach first so that handlers see a clean state.
     auto changes = std::move(changes_);
     changes_.clear();
@@ -54,6 +55,7 @@ void RecoveryUnit::commitUnitOfWork() {
 
 void RecoveryUnit::abortUnitOfWork() {
     invariant(inUnitOfWork_);
+    doAbortUnitOfWork();
     auto changes = std::move(changes_);
     changes_.clear();
     inUnitOfWork_ = false;

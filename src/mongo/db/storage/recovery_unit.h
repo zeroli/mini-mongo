@@ -43,6 +43,12 @@ public:
     void onCommit(std::function<void()> callback);
     void onRollback(std::function<void()> callback);
 
+protected:
+    // Engine hooks: run when the outermost unit of work commits (before the commit handlers) or
+    // aborts (before the rollbacks). A journaling engine makes the commit durable here.
+    virtual void doCommitUnitOfWork() {}
+    virtual void doAbortUnitOfWork() {}
+
 private:
     bool inUnitOfWork_ = false;
     std::vector<std::unique_ptr<Change>> changes_;

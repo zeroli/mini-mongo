@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <mutex>
 
 #include "mongo/db/storage/record_store.h"
 #include "mongo/util/shared_buffer.h"
@@ -12,7 +13,9 @@ namespace mongo {
 // Writes take effect immediately and register rollback handlers with the RecoveryUnit.
 // Each record lives in its own immutable SharedBuffer; an update installs a new buffer, so
 // RecordData handed out earlier stays valid and keeps showing the old version.
-// Not thread-safe: concurrency control arrives with locking in Step 15.
+//
+// Collection locks keep writers of one collection apart, but the durable catalog's table is
+// shared by all databases, so the store also guards its map with a mutex.
 class EphemeralRecordStore : public RecordStore {
 public:
     explicit EphemeralRecordStore(std::string ident) : RecordStore(std::move(ident)) {}
@@ -31,20 +34,25 @@ public:
     std::unique_ptr<SeekableRecordCursor> getCursor(OperationContext* opCtx,
                                                     bool forward) const override;
 
-private:
-    class Cursor;
-
+protected:
     struct StoredRecord {
         SharedBuffer buffer;
         int size;
     };
 
+    static StoredRecord copyRecord(const char* data, int size);
+
+    // The caller holds mutex_.
     void putRecord(const RecordId& id, StoredRecord record);
     void eraseRecord(const RecordId& id);
 
+    mutable std::mutex mutex_;
     std::map<RecordId, StoredRecord> records_;
     long long dataSize_ = 0;
     long long nextId_ = 1;
+
+private:
+    class Cursor;
 };
 
 } // namespace mongo

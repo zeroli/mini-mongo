@@ -20,10 +20,11 @@ public:
     long long numEntries(OperationContext* opCtx) const override;
     std::unique_ptr<Cursor> newCursor(OperationContext* opCtx, bool forward) const override;
 
+protected:
+    std::map<std::string, BSONObj, std::less<>> entries_;
+
 private:
     class EphemeralCursor;
-
-    std::map<std::string, BSONObj, std::less<>> entries_;
 };
 
 } // namespace mongo

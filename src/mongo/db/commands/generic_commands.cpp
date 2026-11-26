@@ -54,6 +54,19 @@ void registerGenericCommands(CommandRegistry& registry) {
         {},
         true);
 
+    // Forces everything to disk: a checkpoint, after which recovery needs no journal.
+    registry.add(
+        "fsync",
+        "write all data to disk",
+        [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder& result) {
+            ServiceContext* service = opCtx->getServiceContext();
+            service->getStorageEngine()->flushJournal();
+            service->checkpoint();
+            result.append("numFiles", 1);
+        },
+        {},
+        true);
+
     // {lockInfo: [{resourceId: "{Collection: test.c}", granted: [{mode, lockerId}], pending: [...]}]}
     registry.add(
         "lockInfo",

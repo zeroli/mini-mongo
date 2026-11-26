@@ -31,6 +31,15 @@ public:
         return Ordering(0);
     }
 
+    // The raw bit mask, e.g. to store the ordering on disk.
+    static Ordering fromBits(std::uint32_t bits) {
+        return Ordering(bits);
+    }
+
+    std::uint32_t bits() const {
+        return bits_;
+    }
+
     // 1 for ascending, -1 for descending.
     int get(int i) const {
         return descending(i) ? -1 : 1;

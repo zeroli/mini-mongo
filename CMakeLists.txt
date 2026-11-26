@@ -88,13 +88,19 @@ add_library(minimongo_core STATIC
   src/mongo/db/query/projection.cpp
   src/mongo/db/query/query_planner.cpp
   src/mongo/db/query/sort_pattern.cpp
+  src/mongo/db/service_context.cpp
   src/mongo/db/service_entry_point.cpp
+  src/mongo/db/storage/durable/durable_kv_engine.cpp
+  src/mongo/db/storage/durable/file_io.cpp
+  src/mongo/db/storage/durable/journal.cpp
+  src/mongo/db/storage/durable_catalog.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
   src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp
   src/mongo/db/storage/ephemeral/ephemeral_sorted_data_interface.cpp
   src/mongo/db/storage/key_string.cpp
   src/mongo/db/storage/record_store.cpp
   src/mongo/db/storage/recovery_unit.cpp
+  src/mongo/db/storage/storage_background_tasks.cpp
   src/mongo/db/storage/write_unit_of_work.cpp
   src/mongo/db/update/modifier_nodes.cpp
   src/mongo/db/update/update_driver.cpp

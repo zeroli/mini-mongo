@@ -10,6 +10,7 @@
 #include "mongo/db/concurrency/lock_manager.h"
 #include "mongo/db/cursor_manager.h"
 #include "mongo/db/operation_context.h"
+#include "mongo/db/storage/durable_catalog.h"
 #include "mongo/db/storage/kv/kv_engine.h"
 
 namespace mongo {
@@ -19,8 +20,9 @@ namespace mongo {
 // MongoDB's lock manager is a process global; one per ServiceContext keeps tests independent.
 class ServiceContext {
 public:
-    explicit ServiceContext(std::unique_ptr<KVEngine> storageEngine)
-        : storageEngine_(std::move(storageEngine)) {}
+    // Opens the durable catalog of the engine and registers every collection and index it lists,
+    // so that a restarted server sees the data of the previous run.
+    explicit ServiceContext(std::unique_ptr<KVEngine> storageEngine);
 
     ServiceContext(const ServiceContext&) = delete;
     ServiceContext& operator=(const ServiceContext&) = delete;
@@ -31,6 +33,10 @@ public:
 
     CollectionCatalog* getCollectionCatalog() {
         return &catalog_;
+    }
+
+    DurableCatalog* getDurableCatalog() {
+        return durableCatalog_.get();
     }
 
     CursorManager* getCursorManager() {
@@ -55,6 +61,10 @@ public:
         return "index-" + std::to_string(nextIdent_++);
     }
 
+    // Takes a storage engine checkpoint under a global S lock, which waits for running writes
+    // and keeps new ones out meanwhile.
+    void checkpoint();
+
     // Asks the server to stop. Only sets a flag, so it is safe to call from a signal handler.
     void requestShutdown() {
         shutdownRequested_.store(true);
@@ -74,6 +84,7 @@ public:
 private:
     LockManager lockManager_;
     std::unique_ptr<KVEngine> storageEngine_;
+    std::unique_ptr<DurableCatalog> durableCatalog_;
     CollectionCatalog catalog_;
     // Declared after the catalog so that open cursors are destroyed before the collections they read.
     CursorManager cursorManager_;

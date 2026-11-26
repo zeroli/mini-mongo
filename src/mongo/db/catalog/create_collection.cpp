@@ -32,6 +32,7 @@ Status createCollection(OperationContext* opCtx, const NamespaceString& nss) {
     // Register first: rollbacks run in reverse, so the index rollback runs while the collection
     // is still alive.
     catalog->registerCollection(opCtx, std::move(collection));
+    service->getDurableCatalog()->addCollection(opCtx, nss, ident);
     if (Status status = registered->getIndexCatalog()->createIndex(opCtx, IndexDescriptor::idIndexSpec());
         !status.isOK()) {
         return status;
@@ -64,6 +65,7 @@ Status dropCollection(OperationContext* opCtx, const NamespaceString& nss) {
         return status;
     }
     catalog->deregisterCollection(opCtx, nss);
+    opCtx->getServiceContext()->getDurableCatalog()->removeCollection(opCtx, nss);
     wuow.commit();
     return Status::OK();
 }

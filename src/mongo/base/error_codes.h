@@ -26,6 +26,7 @@ namespace mongo {
     X(NamespaceNotFound, 26)      \
     X(IndexNotFound, 27)          \
     X(PathNotViable, 28)          \
+    X(NonExistentPath, 29)        \
     X(ConflictingUpdateOperators, 40) \
     X(CursorNotFound, 43)         \
     X(NamespaceExists, 48)        \

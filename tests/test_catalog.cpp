@@ -108,7 +108,7 @@ void testCatalogChangesRollBack() {
         CHECK(f.catalog()->lookupCollectionByNamespace(nss) != nullptr);
     }
     CHECK(f.catalog()->lookupCollectionByNamespace(nss) == nullptr);
-    CHECK(f.service.getStorageEngine()->getAllIdents().empty());
+    CHECK(f.service.getStorageEngine()->getAllIdents() == std::vector<std::string>{DurableCatalog::kIdent});
 
     CHECK(createCollection(f.op(), nss).isOK());
     CHECK(Helpers::insert(f.op(), nss, fromjson("{_id: 1}")).isOK());

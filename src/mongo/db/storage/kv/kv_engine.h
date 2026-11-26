@@ -20,6 +20,21 @@ class KVEngine {
 public:
     virtual ~KVEngine() = default;
 
+    // "ephemeral" or "durable", as mongod reports it.
+    virtual const char* name() const = 0;
+
+    // Whether committed writes survive a restart.
+    virtual bool isDurable() const {
+        return false;
+    }
+
+    // Forces committed writes to stable storage (fsync of the journal).
+    virtual void flushJournal() {}
+
+    // Writes every table to disk so that recovery does not need the journal written so far. The
+    // caller must keep writers out, e.g. with a global S lock.
+    virtual void checkpoint() {}
+
     virtual std::unique_ptr<RecoveryUnit> newRecoveryUnit() = 0;
 
     // Whether concurrent writers to one table are safe (WiredTiger: yes, with document-level

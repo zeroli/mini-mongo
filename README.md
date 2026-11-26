@@ -12,7 +12,8 @@ cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/mongod --version
-./build/mongo            # 交互式 shell（Step 14 之前在进程内运行服务端）
+mkdir -p data/db && ./build/mongod --dbpath data/db   # 数据落盘（Step 16 起）
+./build/mongo            # 连接 mongod 的交互式 shell；--inproc 则在进程内运行一个内存服务端
 ```
 
 ## 目录结构（模仿 MongoDB）
@@ -59,7 +60,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 13 | 命令层 | `Command` 注册表、`OpMsgRequest`（含 document sequence）、`ServiceEntryPoint`、约 25 个命令、错误回复与 writeErrors、`DBClientBase`/`DBDirectClient`，shell 全部改走命令 | `db/commands/`, `rpc/op_msg.h`, `db/service_entry_point.cpp` | ✅ [文档](docs/step-13-commands.md) |
 | 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码（document sequence、moreToCome、CRC-32C 校验和）、Socket 抽象（Winsock/BSD）、每连接一线程的 `TransportServer`、全局锁、`DBClientConnection` 与 hello 握手、`mongod --port`、`shutdown` 命令 | `transport/`, `rpc/`, `util/net/`, `client/` | ✅ [文档](docs/step-14-wire-protocol.md) |
 | 15 | 并发控制 | `LockManager`（IS/IX/S/X、FIFO 队列、超时）、`Locker`（递归、层次检查）、Global/DB/Collection 锁与 `AutoGetCollection`、无文档级锁时集合锁升级为 S/X、查询让步（yield）、游标 pin、`lockInfo` | `db/concurrency/`, `db/db_raii.*` | ✅ [文档](docs/step-15-concurrency.md) |
-| 16 | 持久化 | 记录落盘、WAL(journal)、checkpoint、启动恢复（WiredTiger 思想简化） | `db/storage/wiredtiger/` | ⬜ |
+| 16 | 持久化 | `DurableKVEngine`：内存表 + redo-only journal（CRC、LSN、撕裂尾部检测、group commit）+ 原子 checkpoint + 启动恢复；`_mdb_catalog` 持久目录与 `loadCatalog`；`--dbpath`、`fsync` 命令 | `db/storage/durable/`, `db/storage/durable_catalog.*` | ✅ [文档](docs/step-16-persistence.md) |
 | 17 | 复制 | oplog 生成、幂等 apply、简化主从复制 | `db/repl/oplog.h` | ⬜ |
 
 计划会随学习进展调整，调整时会在此表中注明。

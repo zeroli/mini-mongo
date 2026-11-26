@@ -11,11 +11,14 @@
 
 namespace mongo {
 
-// A KVEngine that keeps every table in memory; nothing survives a restart. Persistence comes in
-// Step 16. The table maps are guarded by a mutex because operations on different databases create
+// A KVEngine that keeps every table in memory; nothing survives a restart (MongoDB's inMemory
+// engine). The table maps are guarded by a mutex because operations on different databases create
 // and drop tables concurrently; a table itself relies on the collection lock (no doc locking).
 class EphemeralKVEngine : public KVEngine {
 public:
+    const char* name() const override {
+        return "ephemeral";
+    }
     std::unique_ptr<RecoveryUnit> newRecoveryUnit() override;
     bool supportsDocLocking() const override {
         return false;
@@ -30,7 +33,14 @@ public:
     Status dropIdent(OperationContext* opCtx, std::string_view ident) override;
     std::vector<std::string> getAllIdents() const override;
 
-private:
+protected:
+    // The table classes; a subclass can supply its own.
+    virtual std::unique_ptr<EphemeralRecordStore> makeRecordStore(const std::string& ident);
+    virtual std::unique_ptr<EphemeralSortedDataInterface> makeSortedDataInterface(const std::string& ident,
+                                                                                  Ordering ordering,
+                                                                                  bool unique);
+
+    // The caller holds mutex_.
     bool hasIdent(std::string_view ident) const;
 
     mutable std::mutex mutex_;

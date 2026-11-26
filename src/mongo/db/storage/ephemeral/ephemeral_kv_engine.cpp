@@ -10,6 +10,16 @@ std::unique_ptr<RecoveryUnit> EphemeralKVEngine::newRecoveryUnit() {
     return std::make_unique<RecoveryUnit>();
 }
 
+std::unique_ptr<EphemeralRecordStore> EphemeralKVEngine::makeRecordStore(const std::string& ident) {
+    return std::make_unique<EphemeralRecordStore>(ident);
+}
+
+std::unique_ptr<EphemeralSortedDataInterface> EphemeralKVEngine::makeSortedDataInterface(const std::string& ident,
+                                                                                         Ordering ordering,
+                                                                                         bool unique) {
+    return std::make_unique<EphemeralSortedDataInterface>(ident, ordering, unique);
+}
+
 bool EphemeralKVEngine::hasIdent(std::string_view ident) const {
     return recordStores_.find(ident) != recordStores_.end() ||
         sortedDataInterfaces_.find(ident) != sortedDataInterfaces_.end();
@@ -22,7 +32,7 @@ Status EphemeralKVEngine::createRecordStore(OperationContext* opCtx, std::string
         return Status(ErrorCodes::NamespaceExists, "ident already exists: " + std::string(ident));
     }
     std::string name(ident);
-    recordStores_.emplace(name, std::make_unique<EphemeralRecordStore>(name));
+    recordStores_.emplace(name, makeRecordStore(name));
     opCtx->recoveryUnit()->onRollback([this, name] {
         std::lock_guard<std::mutex> rollbackGuard(mutex_);
         recordStores_.erase(name);
@@ -46,7 +56,7 @@ Status EphemeralKVEngine::createSortedDataInterface(OperationContext* opCtx,
         return Status(ErrorCodes::NamespaceExists, "ident already exists: " + std::string(ident));
     }
     std::string name(ident);
-    sortedDataInterfaces_.emplace(name, std::make_unique<EphemeralSortedDataInterface>(name, ordering, unique));
+    sortedDataInterfaces_.emplace(name, makeSortedDataInterface(name, ordering, unique));
     opCtx->recoveryUnit()->onRollback([this, name] {
         std::lock_guard<std::mutex> rollbackGuard(mutex_);
         sortedDataInterfaces_.erase(name);

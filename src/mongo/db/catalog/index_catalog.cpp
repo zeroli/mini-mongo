@@ -118,8 +118,21 @@ Status IndexCatalog::createIndex(OperationContext* opCtx, const BSONObj& spec) {
     opCtx->recoveryUnit()->onRollback([this, added = entry.get()] {
         entries_.erase(std::find_if(entries_.begin(), entries_.end(), [&](const auto& e) { return e.get() == added; }));
     });
+    service->getDurableCatalog()->addIndex(opCtx, nss_, spec, ident);
     wuow.commit();
     return Status::OK();
+}
+
+void IndexCatalog::addExistingIndex(OperationContext* opCtx, const BSONObj& spec, SortedDataInterface* sorted) {
+    auto entry = std::make_shared<IndexCatalogEntry>(nss_, spec, sorted);
+    // Multikeyness is not stored; one pass over the documents finds it again.
+    auto cursor = recordStore_->getCursor(opCtx);
+    while (auto record = cursor->next()) {
+        MultikeyPaths paths;
+        entry->accessMethod()->getKeys(record->data.toBson(), &paths);
+        entry->setMultikey(paths);
+    }
+    entries_.push_back(std::move(entry));
 }
 
 Status IndexCatalog::dropIndex(OperationContext* opCtx, const std::string& name) {
@@ -139,6 +152,7 @@ Status IndexCatalog::dropIndex(OperationContext* opCtx, const std::string& name)
     entries_.erase(it);
     opCtx->recoveryUnit()->onRollback(
         [this, position, removed] { entries_.insert(entries_.begin() + position, removed); });
+    opCtx->getServiceContext()->getDurableCatalog()->removeIndex(opCtx, nss_, name);
     wuow.commit();
     return Status::OK();
 }
