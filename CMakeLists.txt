@@ -26,12 +26,19 @@ add_library(minimongo_core STATIC
   src/mongo/bson/timestamp.cpp
   src/mongo/bson/util/builder.cpp
   src/mongo/db/bson/dotted_path_support.cpp
+  src/mongo/db/catalog/collection.cpp
+  src/mongo/db/catalog/collection_catalog.cpp
+  src/mongo/db/catalog/create_collection.cpp
+  src/mongo/db/dbhelpers.cpp
   src/mongo/db/field_ref.cpp
+  src/mongo/db/namespace_string.cpp
+  src/mongo/db/ops/insert.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
   src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp
   src/mongo/db/storage/record_store.cpp
   src/mongo/db/storage/recovery_unit.cpp
   src/mongo/db/storage/write_unit_of_work.cpp
+  src/mongo/shell/shell_session.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp
   src/mongo/util/hex.cpp
@@ -49,6 +56,9 @@ endif()
 
 add_executable(mongod src/mongo/db/mongod_main.cpp)
 target_link_libraries(mongod PRIVATE minimongo_core)
+
+add_executable(mongo src/mongo/shell/shell_main.cpp)
+target_link_libraries(mongo PRIVATE minimongo_core)
 
 enable_testing()
 add_subdirectory(tests)

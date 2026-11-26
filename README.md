@@ -12,6 +12,7 @@ cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/mongod --version
+./build/mongo            # 交互式 shell（Step 14 之前在进程内运行服务端）
 ```
 
 ## 目录结构（模仿 MongoDB）
@@ -32,6 +33,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | `src/mongo/db/pipeline/` | `src/mongo/db/pipeline/` | 聚合管道 |
 | `src/mongo/db/commands/` | `src/mongo/db/commands/` | 命令实现 |
 | `src/mongo/rpc/`, `transport/` | 同名 | OP_MSG、网络 |
+| `src/mongo/shell/` | mongosh | 交互式 shell |
 | `tests/` | `*_test.cpp` | 单元测试（自制 `check.hpp`） |
 | `docs/` | — | 每一步的设计与实现文档 |
 
@@ -47,7 +49,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 3 | ObjectId 与 JSON | `OID` 生成（时间戳+随机+计数器）、`Timestamp`、`fromjson`（shell 宽松语法、Extended JSON）、`jsonString` | `bson/oid.h`, `bson/json.cpp`, `bson/timestamp.h` | ✅ [文档](docs/step-03-oid-and-json.md) |
 | 4 | BSON 比较与字段路径 | 规范类型序、`woCompare`、跨数值类型比较、`FieldRef`、点路径与数组展开 | `bsonelement.cpp`, `db/field_ref.h`, `db/bson/dotted_path_support.h` | ✅ [文档](docs/step-04-compare-and-paths.md) |
 | 5 | RecordStore | `RecordId`、`RecordData`、`RecoveryUnit`/`WriteUnitOfWork`、`RecordStore` 接口与内存实现、游标、`KVEngine` | `db/storage/record_store.h`, `recovery_unit.h`, `kv/kv_engine.h` | ✅ [文档](docs/step-05-record-store.md) |
-| 6 | Catalog 与基本 CRUD | `NamespaceString`、Database/Collection/`CollectionCatalog`、自动 `_id`、insert/find；mini shell 雏形 | `db/catalog/`, `db/namespace_string.h` | ⬜ |
+| 6 | Catalog 与基本 CRUD | `NamespaceString`、`Collection`/`CollectionCatalog`/`ServiceContext`、自动 `_id`、insert/find；mini shell 雏形 | `db/catalog/`, `db/namespace_string.h`, `db/ops/insert.cpp` | ✅ [文档](docs/step-06-catalog-and-crud.md) |
 | 7 | MatchExpression | `$eq/$ne/$gt/$gte/$lt/$lte/$in/$nin/$exists/$type/$and/$or/$nor/$not/$elemMatch/$size/$regex`，数组隐式遍历语义 | `db/matcher/` | ⬜ |
 | 8 | PlanStage 执行引擎 | `WorkingSet`、`work()` 状态机、CollScan/Filter/Skip/Limit/Sort/Projection、`PlanExecutor`、游标 getMore | `db/exec/`, `db/query/plan_executor.h` | ⬜ |
 | 9 | 更新与删除 | `$set/$unset/$inc/$mul/$push/$pull/$addToSet/$rename`、替换更新、upsert、multi、delete | `db/update/` | ⬜ |

@@ -23,7 +23,10 @@ namespace mongo {
     X(NamespaceNotFound, 26)      \
     X(IndexNotFound, 27)          \
     X(NamespaceExists, 48)        \
+    X(DollarPrefixedFieldName, 52) \
+    X(InvalidIdField, 53)         \
     X(CommandNotFound, 59)        \
+    X(ImmutableField, 66)         \
     X(InvalidNamespace, 73)       \
     X(NotImplemented, 238)        \
     X(BSONObjectTooLarge, 10334)  \
