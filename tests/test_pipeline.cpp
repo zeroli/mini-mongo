@@ -52,7 +52,9 @@ struct Fixture {
     // Stage names after optimization and cursor attachment, e.g. "$cursor $group".
     std::string stageNames(const char* pipeline) {
         std::string out;
-        for (const BSONElement& stage : explain(pipeline)["stages"].embeddedObject()) {
+        // Range-for only extends the lifetime of the final temporary, so keep the reply.
+        const BSONObj explained = explain(pipeline);
+        for (const BSONElement& stage : explained["stages"].embeddedObject()) {
             out += (out.empty() ? "" : " ") + std::string(stage.embeddedObject().firstElement().fieldNameStringData());
         }
         return out;

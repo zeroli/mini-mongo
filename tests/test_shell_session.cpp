@@ -219,6 +219,19 @@ void testAggregate() {
              std::string("MongoServerError[Location40415]: BSON field 'aggregate.cursor' is an unknown field."));
 }
 
+void testRunCommand() {
+    Shell shell;
+    CHECK_EQ(shell.run("db.runCommand('ping')"), std::string("{ ok: 1 }"));
+    shell.run("db.c.insertOne({_id: 1, a: [1, 2]})");
+    CHECK_EQ(shell.run("db.runCommand({distinct: 'c', key: 'a'})"), std::string("{ values: [ 1, 2 ], ok: 1 }"));
+    CHECK_EQ(shell.run("db.runCommand({count: 'c'})"), std::string("{ n: 1, ok: 1 }"));
+    CHECK_EQ(shell.run("db.runCommand({listDatabases: 1})"),
+             std::string("MongoServerError[Unauthorized]: listDatabases may only be run against the admin database."));
+    CHECK_EQ(shell.run("db.adminCommand({listDatabases: 1, nameOnly: true})"),
+             std::string("{ databases: [ { name: \"test\" } ], ok: 1 }"));
+    CHECK_EQ(shell.run("db.runCommand({nope: 1})"), std::string("MongoServerError[CommandNotFound]: no such command: 'nope'"));
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -239,6 +252,7 @@ int main() {
     testUpdates();
     testIndexes();
     testAggregate();
+    testRunCommand();
     testExit();
     return testing::report("shell_session");
 }

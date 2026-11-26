@@ -56,7 +56,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 10 | 索引 | KeyString 可排序编码、`SortedDataInterface`、`IndexCatalog`、多键索引、唯一/稀疏索引与 DuplicateKey、`createIndex/dropIndex/getIndexes`、IDHACK | `db/storage/key_string.h`, `db/index/`, `db/catalog/index_catalog*` | ✅ [文档](docs/step-10-indexes.md) |
 | 11 | 查询规划器 | `IndexBounds`（类型括号、交集、降序）、IXSCAN+FETCH、复合/多键边界、索引提供排序、`MultiPlanStage` 竞赛、`hint()`、explain `winningPlan/rejectedPlans` | `db/query/query_planner.cpp`, `index_bounds_builder.cpp`, `db/exec/multi_plan.cpp` | ✅ [文档](docs/step-11-query-planner.md) |
 | 12 | 聚合管道 | `DocumentSource`：`$match/$project/$addFields/$set/$unset/$group/$sort/$limit/$skip/$unwind/$count/$replaceRoot`；表达式与累加器；管道优化与 `$match/$sort/$limit` 下推 | `db/pipeline/` | ✅ [文档](docs/step-12-aggregation.md) |
-| 13 | 命令层 | `Command` 注册表、`OpMsgRequest`、find/insert/update/delete/aggregate/createIndexes 等命令、`{ok: 1}` 回复 | `db/commands/`, `rpc/op_msg.h` | ⬜ |
+| 13 | 命令层 | `Command` 注册表、`OpMsgRequest`（含 document sequence）、`ServiceEntryPoint`、约 25 个命令、错误回复与 writeErrors、`DBClientBase`/`DBDirectClient`，shell 全部改走命令 | `db/commands/`, `rpc/op_msg.h`, `db/service_entry_point.cpp` | ✅ [文档](docs/step-13-commands.md) |
 | 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码、TCP 服务、hello 握手、mini 客户端（目标：mongosh 可连接） | `transport/`, `rpc/`, `db/service_entry_point_common.cpp` | ⬜ |
 | 15 | 并发控制 | 层次化锁 `LockManager`（IS/IX/S/X）、Global/DB/Collection 锁、多线程服务 | `db/concurrency/` | ⬜ |
 | 16 | 持久化 | 记录落盘、WAL(journal)、checkpoint、启动恢复（WiredTiger 思想简化） | `db/storage/wiredtiger/` | ⬜ |

@@ -25,6 +25,7 @@ add_library(minimongo_core STATIC
   src/mongo/bson/oid.cpp
   src/mongo/bson/timestamp.cpp
   src/mongo/bson/util/builder.cpp
+  src/mongo/client/dbclient_base.cpp
   src/mongo/db/bson/dotted_path_support.cpp
   src/mongo/db/catalog/collection.cpp
   src/mongo/db/catalog/collection_catalog.cpp
@@ -32,6 +33,13 @@ add_library(minimongo_core STATIC
   src/mongo/db/catalog/create_indexes.cpp
   src/mongo/db/catalog/index_catalog.cpp
   src/mongo/db/catalog/index_key_validate.cpp
+  src/mongo/db/commands.cpp
+  src/mongo/db/commands/aggregate_cmd.cpp
+  src/mongo/db/commands/dbcommands.cpp
+  src/mongo/db/commands/find_cmd.cpp
+  src/mongo/db/commands/generic_commands.cpp
+  src/mongo/db/commands/index_commands.cpp
+  src/mongo/db/commands/write_commands.cpp
   src/mongo/db/cursor_manager.cpp
   src/mongo/db/dbhelpers.cpp
   src/mongo/db/exec/collection_scan.cpp
@@ -73,6 +81,7 @@ add_library(minimongo_core STATIC
   src/mongo/db/query/projection.cpp
   src/mongo/db/query/query_planner.cpp
   src/mongo/db/query/sort_pattern.cpp
+  src/mongo/db/service_entry_point.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
   src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp
   src/mongo/db/storage/ephemeral/ephemeral_sorted_data_interface.cpp
@@ -83,6 +92,7 @@ add_library(minimongo_core STATIC
   src/mongo/db/update/modifier_nodes.cpp
   src/mongo/db/update/update_driver.cpp
   src/mongo/db/update/update_node.cpp
+  src/mongo/rpc/op_msg.cpp
   src/mongo/shell/shell_session.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp
