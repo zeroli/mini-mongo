@@ -23,12 +23,16 @@ namespace mongo {
     X(InvalidBSON, 22)            \
     X(NamespaceNotFound, 26)      \
     X(IndexNotFound, 27)          \
+    X(PathNotViable, 28)          \
+    X(ConflictingUpdateOperators, 40) \
     X(CursorNotFound, 43)         \
     X(NamespaceExists, 48)        \
     X(DollarPrefixedFieldName, 52) \
     X(InvalidIdField, 53)         \
+    X(EmptyFieldName, 56)         \
     X(CommandNotFound, 59)        \
     X(ImmutableField, 66)         \
+    X(InvalidOptions, 72)         \
     X(InvalidNamespace, 73)       \
     X(QueryPlanKilled, 175)       \
     X(NotImplemented, 238)        \

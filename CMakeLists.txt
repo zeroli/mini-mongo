@@ -37,6 +37,7 @@ add_library(minimongo_core STATIC
   src/mongo/db/exec/projection.cpp
   src/mongo/db/exec/sort.cpp
   src/mongo/db/exec/working_set.cpp
+  src/mongo/db/exec/write_stages.cpp
   src/mongo/db/field_ref.cpp
   src/mongo/db/matcher/expression.cpp
   src/mongo/db/matcher/expression_array.cpp
@@ -45,6 +46,7 @@ add_library(minimongo_core STATIC
   src/mongo/db/matcher/path.cpp
   src/mongo/db/namespace_string.cpp
   src/mongo/db/ops/insert.cpp
+  src/mongo/db/ops/write_ops.cpp
   src/mongo/db/query/canonical_query.cpp
   src/mongo/db/query/find.cpp
   src/mongo/db/query/find_command.cpp
@@ -57,6 +59,9 @@ add_library(minimongo_core STATIC
   src/mongo/db/storage/record_store.cpp
   src/mongo/db/storage/recovery_unit.cpp
   src/mongo/db/storage/write_unit_of_work.cpp
+  src/mongo/db/update/modifier_nodes.cpp
+  src/mongo/db/update/update_driver.cpp
+  src/mongo/db/update/update_node.cpp
   src/mongo/shell/shell_session.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp

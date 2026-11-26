@@ -5,6 +5,7 @@
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/catalog/create_collection.h"
 #include "mongo/db/dbhelpers.h"
+#include "mongo/db/ops/write_ops.h"
 #include "mongo/db/query/find.h"
 #include "mongo/db/query/get_executor.h"
 #include "mongo/util/assert_util.h"
@@ -30,6 +31,9 @@ constexpr const char* kHelp =
     "  it                                show more results of the last find\n"
     "  db.<coll>.findOne([filter], [proj]) first matching document\n"
     "  db.<coll>.countDocuments([filter]) number of matching documents\n"
+    "  db.<coll>.updateOne(filter, update, [{upsert: true}])\n"
+    "  db.<coll>.updateMany(filter, update, [{upsert: true}])\n"
+    "  db.<coll>.replaceOne(filter, doc, [{upsert: true}])\n"
     "  db.<coll>.deleteOne(filter)       delete the first match\n"
     "  db.<coll>.deleteMany(filter)      delete all matches\n"
     "  db.<coll>.drop()                  drop the collection\n"
@@ -402,9 +406,38 @@ std::string ShellSession::executeCollectionMethod(std::string_view collection,
         return std::to_string(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))).size());
     }
     if (method == "deleteOne" || method == "deleteMany") {
-        const BSONObj filter = requiredObjectArg(args, 0, method);
-        const long long deleted = uassertStatusOK(Helpers::deleteMatching(op, nss, filter, method == "deleteOne"));
+        DeleteRequest request{nss, requiredObjectArg(args, 0, method), method == "deleteMany"};
+        const long long deleted = uassertStatusOK(performDelete(op, request));
         return BSON("acknowledged" << true << "deletedCount" << deleted).toString();
+    }
+    if (method == "updateOne" || method == "updateMany" || method == "replaceOne") {
+        UpdateRequest request;
+        request.nss = nss;
+        request.query = requiredObjectArg(args, 0, method);
+        request.update = requiredObjectArg(args, 1, method);
+        request.multi = method == "updateMany";
+        request.upsert = optionalObjectArg(args, 2, method)["upsert"].trueValue();
+        // mongosh checks the shape of the update on the client before sending it.
+        const bool hasOperators = !request.update.isEmpty() &&
+            request.update.firstElement().fieldNameStringData().substr(0, 1) == "$";
+        if (method == "replaceOne" && hasOperators) {
+            return "MongoInvalidArgumentError: Replacement document must not contain atomic operators";
+        }
+        if (method != "replaceOne" && !hasOperators) {
+            return "MongoInvalidArgumentError: Update document requires atomic operators";
+        }
+        const UpdateResult result = uassertStatusOK(performUpdate(op, request));
+        BSONObjBuilder reply;
+        reply.append("acknowledged", true);
+        if (result.upsertedId) {
+            reply.appendAs(result.upsertedId->firstElement(), "insertedId");
+        } else {
+            reply.appendNull("insertedId");
+        }
+        reply.append("matchedCount", result.numMatched);
+        reply.append("modifiedCount", result.numModified);
+        reply.append("upsertedCount", result.upsertedId ? 1 : 0);
+        return reply.obj().toString();
     }
     if (method == "drop") {
         // Like mongosh: false instead of an error when the collection does not exist.

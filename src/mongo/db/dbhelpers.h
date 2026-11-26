@@ -27,13 +27,6 @@ struct Helpers {
                                                  const BSONObj& filter,
                                                  long long limit = 0);
 
-    // Deletes the first (`justOne`) or all documents matching `filter` in one unit of work and
-    // returns how many were deleted.
-    static StatusWith<long long> deleteMatching(OperationContext* opCtx,
-                                                const NamespaceString& nss,
-                                                const BSONObj& filter,
-                                                bool justOne);
-
     static std::optional<BSONObj> findById(OperationContext* opCtx,
                                            const NamespaceString& nss,
                                            const BSONElement& id);

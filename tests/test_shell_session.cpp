@@ -149,6 +149,31 @@ void testCursorsAndModifiers() {
     CHECK_EQ(shell.run("db.n.find({s: ')'}).limit(1)"), std::string());
 }
 
+void testUpdates() {
+    Shell shell;
+    shell.run("db.u.insertMany([{_id: 1, n: 1, tags: ['a']}, {_id: 2, n: 1}])");
+    CHECK_EQ(shell.run("db.u.updateOne({n: 1}, {$inc: {n: 1}, $push: {tags: 'b'}})"),
+             std::string("{ acknowledged: true, insertedId: null, matchedCount: 1, modifiedCount: 1, upsertedCount: 0 }"));
+    CHECK_EQ(shell.run("db.u.updateMany({}, {$set: {seen: true}})"),
+             std::string("{ acknowledged: true, insertedId: null, matchedCount: 2, modifiedCount: 2, upsertedCount: 0 }"));
+    CHECK_EQ(shell.run("db.u.replaceOne({_id: 2}, {only: 'this'})"),
+             std::string("{ acknowledged: true, insertedId: null, matchedCount: 1, modifiedCount: 1, upsertedCount: 0 }"));
+    CHECK_EQ(shell.run("db.u.updateOne({_id: 3}, {$set: {x: 1}}, {upsert: true})"),
+             std::string("{ acknowledged: true, insertedId: 3, matchedCount: 0, modifiedCount: 0, upsertedCount: 1 }"));
+    CHECK_EQ(shell.run("db.u.find()"),
+             std::string("{ _id: 1, n: 2, tags: [ \"a\", \"b\" ], seen: true }\n"
+                         "{ _id: 2, only: \"this\" }\n"
+                         "{ _id: 3, x: 1 }"));
+    CHECK_EQ(shell.run("db.u.updateOne({_id: 1}, {n: 5})"),
+             std::string("MongoInvalidArgumentError: Update document requires atomic operators"));
+    CHECK_EQ(shell.run("db.u.replaceOne({_id: 1}, {$set: {n: 5}})"),
+             std::string("MongoInvalidArgumentError: Replacement document must not contain atomic operators"));
+    CHECK_EQ(shell.run("db.u.updateOne({_id: 1}, {$inc: {tags: 1}})"),
+             std::string("MongoServerError[TypeMismatch]: Cannot apply $inc to a value of non-numeric type. {_id: 1} "
+                         "has the field 'tags' of non-numeric type array"));
+    CHECK_EQ(shell.run("db.u.deleteMany({seen: true})"), std::string("{ acknowledged: true, deletedCount: 1 }"));
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -166,6 +191,7 @@ int main() {
     testCollectionsAndDatabases();
     testFilters();
     testCursorsAndModifiers();
+    testUpdates();
     testExit();
     return testing::report("shell_session");
 }

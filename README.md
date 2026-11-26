@@ -52,7 +52,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 6 | Catalog 与基本 CRUD | `NamespaceString`、`Collection`/`CollectionCatalog`/`ServiceContext`、自动 `_id`、insert/find；mini shell 雏形 | `db/catalog/`, `db/namespace_string.h`, `db/ops/insert.cpp` | ✅ [文档](docs/step-06-catalog-and-crud.md) |
 | 7 | MatchExpression | `$eq/$ne/$gt/$gte/$lt/$lte/$in/$nin/$exists/$type/$and/$or/$nor/$not/$elemMatch/$size/$regex/$all/$mod`，数组隐式遍历语义 | `db/matcher/` | ✅ [文档](docs/step-07-match-expression.md) |
 | 8 | PlanStage 执行引擎 | `WorkingSet`、`work()` 状态机、CollScan/Sort(top-k)/Skip/Limit/Projection、`CanonicalQuery`、`PlanExecutor`、游标 getMore、shell 调用链与 `it` | `db/exec/`, `db/query/plan_executor.h`, `db/cursor_manager.h` | ✅ [文档](docs/step-08-plan-stages.md) |
-| 9 | 更新与删除 | `$set/$unset/$inc/$mul/$push/$pull/$addToSet/$rename`、替换更新、upsert、multi、delete | `db/update/` | ⬜ |
+| 9 | 更新与删除 | 更新树、`$set/$unset/$inc/$mul/$min/$max/$rename/$currentDate/$setOnInsert/$push/$addToSet/$pull/$pullAll/$pop`、`$` 与 `$[]`、替换、upsert、multi、UPDATE/DELETE 阶段 | `db/update/`, `db/exec/update_stage.cpp`, `db/ops/write_ops_exec.cpp` | ✅ [文档](docs/step-09-update-and-delete.md) |
 | 10 | 索引 | KeyString 可排序编码、`SortedDataInterface`、`IndexCatalog`、多键索引、唯一索引与 DuplicateKey | `db/storage/key_string.h`, `db/index/` | ⬜ |
 | 11 | 查询规划器 | `CanonicalQuery`、`IndexBounds`、IXSCAN+FETCH、多计划竞赛（简化 `MultiPlanStage`）、explain | `db/query/query_planner.cpp`, `index_bounds_builder.cpp` | ⬜ |
 | 12 | 聚合管道 | `DocumentSource`：`$match/$project/$addFields/$group/$sort/$limit/$skip/$unwind/$count`；表达式与累加器 | `db/pipeline/` | ⬜ |
