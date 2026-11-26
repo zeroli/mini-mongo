@@ -6,11 +6,14 @@ endfunction()
 
 minimongo_unit_test(test_status)
 minimongo_unit_test(test_assert_util)
+minimongo_unit_test(test_data_view)
+minimongo_unit_test(test_bufbuilder)
+minimongo_unit_test(test_bsonobjbuilder)
 
 # mongod smoke tests.
 add_test(NAME mongod_version COMMAND mongod --version)
 set_tests_properties(mongod_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "db version v0\\.0\\.0 \\(mini-mongo step 0\\)")
+  PASS_REGULAR_EXPRESSION "db version v0\\.1\\.0 \\(mini-mongo step 1\\)")
 
 add_test(NAME mongod_bad_option COMMAND mongod --no-such-option)
 set_tests_properties(mongod_bad_option PROPERTIES
