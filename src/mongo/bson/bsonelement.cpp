@@ -6,6 +6,7 @@
 #include <limits>
 #include <ostream>
 
+#include "mongo/base/compare_numbers.h"
 #include "mongo/base/data_view.h"
 #include "mongo/bson/bsonobj.h"
 #include "mongo/util/assert_util.h"
@@ -291,6 +292,117 @@ BSONObj BSONElement::Obj() const {
 BSONElement BSONElement::operator[](std::string_view fieldName) const {
     // The embedded object is a view into the same buffer, so the result outlives the temporary.
     return Obj().getField(fieldName);
+}
+
+namespace {
+
+int sign(int value) {
+    return value < 0 ? -1 : value > 0 ? 1 : 0;
+}
+
+} // namespace
+
+int BSONElement::woCompare(const BSONElement& other, bool considerFieldName) const {
+    if (type() != other.type()) {
+        if (const int diff = canonicalType() - other.canonicalType()) {
+            return sign(diff);
+        }
+    }
+    if (considerFieldName) {
+        if (const int diff = fieldNameStringData().compare(other.fieldNameStringData())) {
+            return sign(diff);
+        }
+    }
+    return compareElements(*this, other);
+}
+
+int BSONElement::compareElements(const BSONElement& left, const BSONElement& right) {
+    switch (left.type()) {
+        case EOO:
+        case Undefined:
+        case jstNULL:
+        case MinKey:
+        case MaxKey:
+            // These types carry no value; only the canonical type matters.
+            return sign(left.canonicalType() - right.canonicalType());
+        case mongo::Bool:
+            return sign(left.boolean() - right.boolean());
+        case bsonTimestamp:
+            // Unsigned: a timestamp is (seconds, increment), not a signed date.
+            return left.timestamp() < right.timestamp()    ? -1
+                : left.timestamp() == right.timestamp() ? 0
+                                                        : 1;
+        case mongo::Date:
+            return compareLongs(left._numberLong(), right._numberLong());
+        case NumberInt:
+            switch (right.type()) {
+                case NumberInt:
+                    return compareInts(left._numberInt(), right._numberInt());
+                case NumberLong:
+                    return compareLongs(left._numberInt(), right._numberLong());
+                default:
+                    // Every int is exactly representable as a double.
+                    return compareDoubles(left._numberInt(), right._numberDouble());
+            }
+        case NumberLong:
+            switch (right.type()) {
+                case NumberInt:
+                    return compareLongs(left._numberLong(), right._numberInt());
+                case NumberLong:
+                    return compareLongs(left._numberLong(), right._numberLong());
+                default:
+                    return compareLongToDouble(left._numberLong(), right._numberDouble());
+            }
+        case NumberDouble:
+            switch (right.type()) {
+                case NumberInt:
+                    return compareDoubles(left._numberDouble(), right._numberInt());
+                case NumberLong:
+                    return compareDoubleToLong(left._numberDouble(), right._numberLong());
+                default:
+                    return compareDoubles(left._numberDouble(), right._numberDouble());
+            }
+        case jstOID:
+            return sign(std::memcmp(left.value(), right.value(), mongo::OID::kOIDSize));
+        case mongo::String:
+        case Symbol:
+        case Code:
+            // Binary comparison of UTF-8 bytes; collations are out of scope.
+            return sign(left.valueStringData().compare(right.valueStringData()));
+        case Object:
+        case Array:
+            // Field names inside embedded documents always matter.
+            return sign(left.embeddedObject().woCompare(right.embeddedObject(), BSONObj(), true));
+        case BinData: {
+            // Shorter binary sorts first, then by subtype, then by bytes.
+            const int leftSize = ConstDataView(left.value()).read<int>();
+            const int rightSize = ConstDataView(right.value()).read<int>();
+            if (leftSize != rightSize) {
+                return leftSize < rightSize ? -1 : 1;
+            }
+            return sign(std::memcmp(left.value() + 4, right.value() + 4, leftSize + 1));
+        }
+        case RegEx:
+            if (const int diff = std::strcmp(left.regex(), right.regex())) {
+                return sign(diff);
+            }
+            return sign(std::strcmp(left.regexFlags(), right.regexFlags()));
+        case DBRef:
+        case CodeWScope:
+        case NumberDecimal:
+            break;
+    }
+    uasserted(ErrorCodes::NotImplemented,
+              std::string("comparison not supported for BSON type ") + typeName(left.type()));
+}
+
+bool BSONElement::binaryEqual(const BSONElement& other) const {
+    return size() == other.size() && std::memcmp(data_, other.data_, size()) == 0;
+}
+
+bool BSONElement::binaryEqualValues(const BSONElement& other) const {
+    return type() == other.type() && valuesize() == other.valuesize() &&
+        std::memcmp(value(), other.value(), valuesize()) == 0;
 }
 
 std::string BSONElement::toString(bool includeFieldName) const {

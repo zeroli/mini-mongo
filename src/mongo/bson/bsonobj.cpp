@@ -46,6 +46,36 @@ bool BSONObj::binaryEqual(const BSONObj& other) const {
     return objsize() == other.objsize() && std::memcmp(objdata_, other.objdata_, objsize()) == 0;
 }
 
+int BSONObj::woCompare(const BSONObj& other, const BSONObj& ordering, bool considerFieldName) const {
+    if (objdata_ == other.objdata_) {
+        return 0;
+    }
+    BSONObjIterator left(*this);
+    BSONObjIterator right(other);
+    BSONObjIterator order(ordering);
+    while (true) {
+        if (!left.more()) {
+            return right.more() ? -1 : 0;
+        }
+        if (!right.more()) {
+            return 1;
+        }
+        const BSONElement orderElement = order.more() ? order.next() : BSONElement();
+        int result = left.next().woCompare(right.next(), considerFieldName);
+        if (orderElement.numberDouble() < 0) {
+            result = -result;
+        }
+        if (result != 0) {
+            return result;
+        }
+    }
+}
+
+BSONObj BSONObj::getObjectField(std::string_view name) const {
+    const BSONElement element = getField(name);
+    return element.isABSONObj() ? element.embeddedObject() : BSONObj();
+}
+
 BSONElement BSONObj::getField(std::string_view name) const {
     for (BSONElement element : *this) {
         if (element.fieldNameStringData() == name) {

@@ -34,6 +34,12 @@ enum BSONType : int {
 // The name used by the $type query operator, e.g. "double", "objectId", "minKey".
 const char* typeName(BSONType type);
 
+// Position of a type in the cross-type sort order: MinKey < undefined < null < numbers < strings
+// < objects < arrays < binData < objectId < bool < date < timestamp < regex < ... < MaxKey.
+// Types with equal results (e.g. int and double) are compared by value. Changing this order would
+// invalidate every index on disk.
+int canonicalizeBSONType(BSONType type);
+
 std::ostream& operator<<(std::ostream& stream, BSONType type);
 
 // The subtype byte of a BinData element.

@@ -35,6 +35,14 @@ public:
         return type() == EOO;
     }
 
+    bool ok() const {
+        return !eoo();
+    }
+
+    int canonicalType() const {
+        return canonicalizeBSONType(type());
+    }
+
     // Empty for EOO.
     const char* fieldName() const {
         return eoo() ? "" : data_ + 1;
@@ -119,6 +127,19 @@ public:
     // Field lookup inside an embedded object: `doc["address"]["city"]`. Throws if not an object.
     BSONElement operator[](std::string_view fieldName) const;
 
+    // Orders elements by canonical type, then (optionally) field name, then value; returns
+    // negative, zero or positive. Numbers compare by value across int/long/double, so
+    // {a: 1} and {a: 1.0} compare equal although their bytes differ.
+    int woCompare(const BSONElement& other, bool considerFieldName = true) const;
+
+    // Compares the values of two elements of the same canonical type; returns -1, 0 or 1.
+    static int compareElements(const BSONElement& left, const BSONElement& right);
+
+    // Byte-wise equality, including the field name.
+    bool binaryEqual(const BSONElement& other) const;
+    // Byte-wise equality of type and value, ignoring the field name.
+    bool binaryEqualValues(const BSONElement& other) const;
+
     // Shell-like rendering, e.g. `age: 30` or `tags: [ "a", "b" ]`.
     std::string toString(bool includeFieldName = true) const;
     void toString(std::string& out, bool includeFieldName, int depth) const;
@@ -135,5 +156,12 @@ private:
 };
 
 std::ostream& operator<<(std::ostream& stream, const BSONElement& element);
+
+// Orders by value only, so that 1, 1.0 and NumberLong(1) are equivalent keys.
+struct BSONElementCmpWithoutField {
+    bool operator()(const BSONElement& left, const BSONElement& right) const {
+        return left.woCompare(right, false) < 0;
+    }
+};
 
 } // namespace mongo

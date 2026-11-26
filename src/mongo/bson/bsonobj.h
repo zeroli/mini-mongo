@@ -59,6 +59,16 @@ public:
 
     bool binaryEqual(const BSONObj& other) const;
 
+    // Compares element by element; a document that is a prefix of the other sorts first.
+    // `ordering` is a pattern like {a: 1, b: -1}: a negative value reverses the comparison of the
+    // element at the same position. Field names are compared unless `considerFieldName` is false.
+    int woCompare(const BSONObj& other,
+                  const BSONObj& ordering = BSONObj(),
+                  bool considerFieldName = true) const;
+
+    // The embedded object or array under `name`, or {} if absent or not an object/array.
+    BSONObj getObjectField(std::string_view name) const;
+
     // Linear scan for a top-level field; returns an EOO element if absent.
     BSONElement getField(std::string_view name) const;
     BSONElement operator[](std::string_view name) const {
@@ -95,6 +105,13 @@ private:
 };
 
 std::ostream& operator<<(std::ostream& stream, const BSONObj& obj);
+
+// Orders documents with woCompare(); usable as a std::map / std::set comparator.
+struct BSONObjCmp {
+    bool operator()(const BSONObj& left, const BSONObj& right) const {
+        return left.woCompare(right) < 0;
+    }
+};
 
 // A BSONObj whose field names are "0", "1", "2", ... Appending it to a builder produces an
 // Array element instead of an Object element.

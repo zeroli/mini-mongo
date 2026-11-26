@@ -25,6 +25,8 @@ add_library(minimongo_core STATIC
   src/mongo/bson/oid.cpp
   src/mongo/bson/timestamp.cpp
   src/mongo/bson/util/builder.cpp
+  src/mongo/db/bson/dotted_path_support.cpp
+  src/mongo/db/field_ref.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp
   src/mongo/util/hex.cpp
