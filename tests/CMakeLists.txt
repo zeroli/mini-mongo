@@ -42,17 +42,19 @@ minimongo_unit_test(test_query_planner)
 minimongo_unit_test(test_expression)
 minimongo_unit_test(test_pipeline)
 minimongo_unit_test(test_commands)
+minimongo_unit_test(test_wire_protocol)
+minimongo_unit_test(test_network)
 
 # mongod smoke tests.
 add_test(NAME mongod_version COMMAND mongod --version)
 set_tests_properties(mongod_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "db version v0\\.13\\.0 \\(mini-mongo step 13\\)")
+  PASS_REGULAR_EXPRESSION "db version v0\\.14\\.0 \\(mini-mongo step 14\\)")
 
 add_test(NAME shell_version COMMAND mongo --version)
 set_tests_properties(shell_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "MongoDB shell version v0\\.13\\.0 \\(mini-mongo step 13\\)")
+  PASS_REGULAR_EXPRESSION "MongoDB shell version v0\\.14\\.0 \\(mini-mongo step 14\\)")
 
-add_test(NAME shell_eval COMMAND mongo
+add_test(NAME shell_eval COMMAND mongo --inproc
   --eval "db.users.insertOne({_id: 1, name: 'Alice'})"
   --eval "db.users.find()")
 set_tests_properties(shell_eval PROPERTIES

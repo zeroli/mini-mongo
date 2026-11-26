@@ -12,6 +12,7 @@ namespace mongo {
     X(InternalError, 1)           \
     X(BadValue, 2)                \
     X(NoSuchKey, 4)               \
+    X(HostUnreachable, 6)         \
     X(UnknownError, 8)            \
     X(FailedToParse, 9)           \
     X(Unauthorized, 13)           \
@@ -45,7 +46,8 @@ namespace mongo {
     X(NotImplemented, 238)        \
     X(QueryExceededMemoryLimitNoDiskUseAllowed, 292) \
     X(BSONObjectTooLarge, 10334)  \
-    X(DuplicateKey, 11000)
+    X(DuplicateKey, 11000)        \
+    X(SocketException, 9001)
 
 class ErrorCodes {
 public:

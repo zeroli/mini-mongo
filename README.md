@@ -57,7 +57,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 11 | 查询规划器 | `IndexBounds`（类型括号、交集、降序）、IXSCAN+FETCH、复合/多键边界、索引提供排序、`MultiPlanStage` 竞赛、`hint()`、explain `winningPlan/rejectedPlans` | `db/query/query_planner.cpp`, `index_bounds_builder.cpp`, `db/exec/multi_plan.cpp` | ✅ [文档](docs/step-11-query-planner.md) |
 | 12 | 聚合管道 | `DocumentSource`：`$match/$project/$addFields/$set/$unset/$group/$sort/$limit/$skip/$unwind/$count/$replaceRoot`；表达式与累加器；管道优化与 `$match/$sort/$limit` 下推 | `db/pipeline/` | ✅ [文档](docs/step-12-aggregation.md) |
 | 13 | 命令层 | `Command` 注册表、`OpMsgRequest`（含 document sequence）、`ServiceEntryPoint`、约 25 个命令、错误回复与 writeErrors、`DBClientBase`/`DBDirectClient`，shell 全部改走命令 | `db/commands/`, `rpc/op_msg.h`, `db/service_entry_point.cpp` | ✅ [文档](docs/step-13-commands.md) |
-| 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码、TCP 服务、hello 握手、mini 客户端（目标：mongosh 可连接） | `transport/`, `rpc/`, `db/service_entry_point_common.cpp` | ⬜ |
+| 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码（document sequence、moreToCome、CRC-32C 校验和）、Socket 抽象（Winsock/BSD）、每连接一线程的 `TransportServer`、全局锁、`DBClientConnection` 与 hello 握手、`mongod --port`、`shutdown` 命令 | `transport/`, `rpc/`, `util/net/`, `client/` | ✅ [文档](docs/step-14-wire-protocol.md) |
 | 15 | 并发控制 | 层次化锁 `LockManager`（IS/IX/S/X）、Global/DB/Collection 锁、多线程服务 | `db/concurrency/` | ⬜ |
 | 16 | 持久化 | 记录落盘、WAL(journal)、checkpoint、启动恢复（WiredTiger 思想简化） | `db/storage/wiredtiger/` | ⬜ |
 | 17 | 复制 | oplog 生成、幂等 apply、简化主从复制 | `db/repl/oplog.h` | ⬜ |

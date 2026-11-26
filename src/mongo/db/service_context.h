@@ -1,7 +1,11 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/cursor_manager.h"
@@ -46,12 +50,36 @@ public:
         return "index-" + std::to_string(nextIdent_++);
     }
 
+    // Serializes every request: nothing below the command layer is thread-safe yet. This is the
+    // "global lock" of early MongoDB versions; Step 15 replaces it with a LockManager.
+    std::mutex& getGlobalMutex() {
+        return globalMutex_;
+    }
+
+    // Asks the server to stop. Only sets a flag, so it is safe to call from a signal handler.
+    void requestShutdown() {
+        shutdownRequested_.store(true);
+    }
+
+    bool isShutdownRequested() const {
+        return shutdownRequested_.load();
+    }
+
+    // Blocks until requestShutdown() is called.
+    void waitForShutdown() const {
+        while (!isShutdownRequested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+
 private:
     std::unique_ptr<KVEngine> storageEngine_;
     CollectionCatalog catalog_;
     // Declared last so that open cursors are destroyed before the collections they read.
     CursorManager cursorManager_;
     long long nextIdent_ = 0;
+    std::mutex globalMutex_;
+    std::atomic<bool> shutdownRequested_{false};
 };
 
 } // namespace mongo

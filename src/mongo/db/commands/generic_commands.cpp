@@ -1,6 +1,7 @@
 #include "mongo/bson/bsonobjbuilder.h"
 #include "mongo/db/commands.h"
 #include "mongo/db/commands/command_groups.h"
+#include "mongo/db/service_context.h"
 #include "mongo/util/time_support.h"
 #include "mongo/util/version.h"
 
@@ -42,6 +43,16 @@ void registerGenericCommands(CommandRegistry& registry) {
         }
         commands.done();
     });
+
+    // MongoDB closes the connection without replying; mini-mongo replies first, then stops.
+    registry.add(
+        "shutdown",
+        "stop the server",
+        [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder&) {
+            opCtx->getServiceContext()->requestShutdown();
+        },
+        {},
+        true);
 }
 
 } // namespace mongo

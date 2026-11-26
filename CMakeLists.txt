@@ -26,6 +26,7 @@ add_library(minimongo_core STATIC
   src/mongo/bson/timestamp.cpp
   src/mongo/bson/util/builder.cpp
   src/mongo/client/dbclient_base.cpp
+  src/mongo/client/dbclient_connection.cpp
   src/mongo/db/bson/dotted_path_support.cpp
   src/mongo/db/catalog/collection.cpp
   src/mongo/db/catalog/collection_catalog.cpp
@@ -92,16 +93,27 @@ add_library(minimongo_core STATIC
   src/mongo/db/update/modifier_nodes.cpp
   src/mongo/db/update/update_driver.cpp
   src/mongo/db/update/update_node.cpp
+  src/mongo/rpc/message.cpp
   src/mongo/rpc/op_msg.cpp
   src/mongo/shell/shell_session.cpp
+  src/mongo/transport/message_io.cpp
+  src/mongo/transport/transport_server.cpp
   src/mongo/util/assert_util.cpp
   src/mongo/util/base64.cpp
+  src/mongo/util/crc32c.cpp
   src/mongo/util/hex.cpp
+  src/mongo/util/net/socket.cpp
   src/mongo/util/shared_buffer.cpp
   src/mongo/util/time_support.cpp
 )
 # Include root is src/, so includes look like the real MongoDB: #include "mongo/base/status.h".
 target_include_directories(minimongo_core PUBLIC src)
+
+find_package(Threads REQUIRED)
+target_link_libraries(minimongo_core PUBLIC Threads::Threads)
+if(WIN32)
+  target_link_libraries(minimongo_core PUBLIC ws2_32)
+endif()
 
 if(MSVC)
   target_compile_options(minimongo_core PUBLIC /W4 /permissive- /utf-8)
