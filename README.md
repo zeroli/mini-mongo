@@ -1,0 +1,81 @@
+# mini-mongo
+
+用 C++17 从零一步步实现一个"迷你版 MongoDB"——文档型数据库：BSON、查询匹配、执行引擎、索引、
+聚合管道、命令层、Wire Protocol……目标是**学习** MongoDB 的核心架构，而不是复刻全部功能。
+每一步都对照 MongoDB 源码（`c:\repo_project\mongo`）中的对应模块，保留核心思想，去掉工程化细节。
+
+## 构建与测试
+
+```bash
+export PATH="/c/Users/zeli/tools/cmake/bin:/c/Users/zeli/tools/mingw64/bin:$PATH"
+cmake -S . -B build -G "MinGW Makefiles"
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/mongod --version
+```
+
+## 目录结构（模仿 MongoDB）
+
+include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mongo/base/status.h"`，命名空间 `mongo`。
+
+| 目录 | 对应 MongoDB | 内容 |
+|------|-------------|------|
+| `src/mongo/base/` | `src/mongo/base/` | ErrorCodes、Status、StatusWith |
+| `src/mongo/util/` | `src/mongo/util/` | 断言、缓冲区、工具类 |
+| `src/mongo/bson/` | `src/mongo/bson/` | BSON 编解码、OID、JSON |
+| `src/mongo/db/storage/` | `src/mongo/db/storage/` | RecordStore、KeyString、存储引擎 |
+| `src/mongo/db/catalog/` | `src/mongo/db/catalog/` | Database、Collection、IndexCatalog |
+| `src/mongo/db/matcher/` | `src/mongo/db/matcher/` | MatchExpression |
+| `src/mongo/db/exec/` | `src/mongo/db/exec/` | PlanStage 执行引擎 |
+| `src/mongo/db/query/` | `src/mongo/db/query/` | CanonicalQuery、查询规划器 |
+| `src/mongo/db/update/` | `src/mongo/db/update/` | 更新操作符 |
+| `src/mongo/db/pipeline/` | `src/mongo/db/pipeline/` | 聚合管道 |
+| `src/mongo/db/commands/` | `src/mongo/db/commands/` | 命令实现 |
+| `src/mongo/rpc/`, `transport/` | 同名 | OP_MSG、网络 |
+| `tests/` | `*_test.cpp` | 单元测试（自制 `check.hpp`） |
+| `docs/` | — | 每一步的设计与实现文档 |
+
+## 学习计划
+
+每一步：一个 git commit + 一个 tag `step-N` + 一篇文档 `docs/step-NN-<name>.md`。
+
+| Step | 主题 | 主要内容 | 对照 MongoDB 源码 | 状态 |
+|------|------|----------|-------------------|------|
+| 0 | 项目骨架 | CMake、ErrorCodes/Status/StatusWith、DBException/uassert/invariant、mongod 雏形 | `base/status.h`, `util/assert_util.h` | ✅ [文档](docs/step-00-skeleton.md) |
+| 1 | BSON 编码 | BSON 二进制格式、小端、`BufBuilder`、`BSONType`、`BSONObjBuilder`/`BSONArrayBuilder` | `bson/bsontypes.h`, `bsonobjbuilder.h`, `util/builder.h` | ⬜ |
+| 2 | BSON 解析 | 零拷贝 `BSONObj`/`BSONElement`、迭代器、`getField`、`validateBSON`、`toString` | `bson/bsonobj.h`, `bsonelement.h`, `bson_validate.h` | ⬜ |
+| 3 | ObjectId 与 JSON | `OID` 生成（时间戳+随机+计数器）、`fromjson`（shell 宽松语法、`$oid`/`$date`） | `bson/oid.h`, `bson/json.cpp` | ⬜ |
+| 4 | BSON 比较与字段路径 | 规范类型序、`woCompare`、跨数值类型比较、`FieldRef`、点路径与数组展开 | `bsonelement.cpp`, `db/field_ref.h`, `bson/dotted_path` | ⬜ |
+| 5 | RecordStore | `RecordId`、`RecordData`、`RecordStore` 接口与内存实现、游标 | `db/storage/record_store.h`, `db/record_id.h` | ⬜ |
+| 6 | Catalog 与基本 CRUD | `NamespaceString`、Database/Collection/`CollectionCatalog`、自动 `_id`、insert/find；mini shell 雏形 | `db/catalog/`, `db/namespace_string.h` | ⬜ |
+| 7 | MatchExpression | `$eq/$ne/$gt/$gte/$lt/$lte/$in/$nin/$exists/$type/$and/$or/$nor/$not/$elemMatch/$size/$regex`，数组隐式遍历语义 | `db/matcher/` | ⬜ |
+| 8 | PlanStage 执行引擎 | `WorkingSet`、`work()` 状态机、CollScan/Filter/Skip/Limit/Sort/Projection、`PlanExecutor`、游标 getMore | `db/exec/`, `db/query/plan_executor.h` | ⬜ |
+| 9 | 更新与删除 | `$set/$unset/$inc/$mul/$push/$pull/$addToSet/$rename`、替换更新、upsert、multi、delete | `db/update/` | ⬜ |
+| 10 | 索引 | KeyString 可排序编码、`SortedDataInterface`、`IndexCatalog`、多键索引、唯一索引与 DuplicateKey | `db/storage/key_string.h`, `db/index/` | ⬜ |
+| 11 | 查询规划器 | `CanonicalQuery`、`IndexBounds`、IXSCAN+FETCH、多计划竞赛（简化 `MultiPlanStage`）、explain | `db/query/query_planner.cpp`, `index_bounds_builder.cpp` | ⬜ |
+| 12 | 聚合管道 | `DocumentSource`：`$match/$project/$addFields/$group/$sort/$limit/$skip/$unwind/$count`；表达式与累加器 | `db/pipeline/` | ⬜ |
+| 13 | 命令层 | `Command` 注册表、`OpMsgRequest`、find/insert/update/delete/aggregate/createIndexes 等命令、`{ok: 1}` 回复 | `db/commands/`, `rpc/op_msg.h` | ⬜ |
+| 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码、TCP 服务、hello 握手、mini 客户端（目标：mongosh 可连接） | `transport/`, `rpc/`, `db/service_entry_point_common.cpp` | ⬜ |
+| 15 | 并发控制 | 层次化锁 `LockManager`（IS/IX/S/X）、Global/DB/Collection 锁、多线程服务 | `db/concurrency/` | ⬜ |
+| 16 | 持久化 | 记录落盘、WAL(journal)、checkpoint、启动恢复（WiredTiger 思想简化） | `db/storage/wiredtiger/` | ⬜ |
+| 17 | 复制 | oplog 生成、幂等 apply、简化主从复制 | `db/repl/oplog.h` | ⬜ |
+
+计划会随学习进展调整，调整时会在此表中注明。
+
+## MongoDB 一次查询的全景（我们要逐步实现的流水线）
+
+```
+客户端 OP_MSG 字节流
+  │  transport / rpc                       (Step 14)
+  ▼
+OpMsgRequest {find: "users", filter: {...}}
+  │  ServiceEntryPoint → Command 分发      (Step 13)
+  ▼
+CanonicalQuery（MatchExpression + 投影 + 排序） (Step 7, 11)
+  │  QueryPlanner：选索引、生成候选计划    (Step 10, 11)
+  ▼
+PlanStage 树（IXSCAN → FETCH → SORT → PROJECTION） (Step 8)
+  │  PlanExecutor 逐个 work()，读 RecordStore / 索引 (Step 5, 10)
+  ▼
+BSON 文档 → 游标批次 → OP_MSG 回复           (Step 1-4)
+```

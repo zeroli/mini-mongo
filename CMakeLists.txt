@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(minimongo VERSION 0.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+# All server code lives in one static library so that mongod and the tests can link it.
+add_library(minimongo_core STATIC
+  src/mongo/base/error_codes.cpp
+  src/mongo/base/status.cpp
+  src/mongo/util/assert_util.cpp
+)
+# Include root is src/, so includes look like the real MongoDB: #include "mongo/base/status.h".
+target_include_directories(minimongo_core PUBLIC src)
+
+if(MSVC)
+  target_compile_options(minimongo_core PUBLIC /W4 /permissive- /utf-8)
+else()
+  target_compile_options(minimongo_core PUBLIC -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(mongod src/mongo/db/mongod_main.cpp)
+target_link_libraries(mongod PRIVATE minimongo_core)
+
+enable_testing()
+add_subdirectory(tests)
