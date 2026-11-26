@@ -104,6 +104,20 @@ BSONObjBuilder& BSONObjBuilder::append(std::string_view fieldName, MaxKeyLabeler
     return *this;
 }
 
+BSONObjBuilder& BSONObjBuilder::append(const BSONElement& element) {
+    invariant(!element.eoo());
+    invariant(!doneCalled_);
+    buf_.appendBuf(element.rawdata(), element.size());
+    return *this;
+}
+
+BSONObjBuilder& BSONObjBuilder::appendAs(const BSONElement& element, std::string_view fieldName) {
+    invariant(!element.eoo());
+    appendHeader(element.type(), fieldName);
+    buf_.appendBuf(element.value(), element.valuesize());
+    return *this;
+}
+
 BSONObjBuilder& BSONObjBuilder::appendNull(std::string_view fieldName) {
     appendHeader(jstNULL, fieldName);
     return *this;

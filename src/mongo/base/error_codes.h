@@ -26,6 +26,7 @@ namespace mongo {
     X(CommandNotFound, 59)        \
     X(InvalidNamespace, 73)       \
     X(NotImplemented, 238)        \
+    X(BSONObjectTooLarge, 10334)  \
     X(DuplicateKey, 11000)
 
 class ErrorCodes {

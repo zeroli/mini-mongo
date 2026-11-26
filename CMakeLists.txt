@@ -15,6 +15,8 @@ endif()
 add_library(minimongo_core STATIC
   src/mongo/base/error_codes.cpp
   src/mongo/base/status.cpp
+  src/mongo/bson/bson_validate.cpp
+  src/mongo/bson/bsonelement.cpp
   src/mongo/bson/bsonobj.cpp
   src/mongo/bson/bsonobjbuilder.cpp
   src/mongo/bson/bsontypes.cpp

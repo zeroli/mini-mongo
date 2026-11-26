@@ -52,6 +52,15 @@ public:
     BSONObjBuilder& append(std::string_view fieldName, MinKeyLabeler);
     BSONObjBuilder& append(std::string_view fieldName, MaxKeyLabeler);
 
+    // Copies an element verbatim, keeping its field name.
+    BSONObjBuilder& append(const BSONElement& element);
+    // Copies an element's value under a new field name.
+    BSONObjBuilder& appendAs(const BSONElement& element, std::string_view fieldName);
+    // Same as appendAs; lets elements flow through `<<` and BSONArrayBuilder.
+    BSONObjBuilder& append(std::string_view fieldName, const BSONElement& element) {
+        return appendAs(element, fieldName);
+    }
+
     BSONObjBuilder& appendNull(std::string_view fieldName);
     BSONObjBuilder& appendArray(std::string_view fieldName, const BSONObj& array);
     BSONObjBuilder& appendBinData(std::string_view fieldName,

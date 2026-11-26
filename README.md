@@ -43,7 +43,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 |------|------|----------|-------------------|------|
 | 0 | 项目骨架 | CMake、ErrorCodes/Status/StatusWith、DBException/uassert/invariant、mongod 雏形 | `base/status.h`, `util/assert_util.h` | ✅ [文档](docs/step-00-skeleton.md) |
 | 1 | BSON 编码 | BSON 二进制格式、小端、`BufBuilder`、`BSONType`、`BSONObjBuilder`/`BSONArrayBuilder` | `bson/bsontypes.h`, `bsonobjbuilder.h`, `util/builder.h` | ✅ [文档](docs/step-01-bson-builder.md) |
-| 2 | BSON 解析 | 零拷贝 `BSONObj`/`BSONElement`、迭代器、`getField`、`validateBSON`、`toString` | `bson/bsonobj.h`, `bsonelement.h`, `bson_validate.h` | ⬜ |
+| 2 | BSON 解析 | 零拷贝 `BSONObj`/`BSONElement`、迭代器、`getField`、`validateBSON`、`toString` | `bson/bsonobj.h`, `bsonelement.h`, `bson_validate.h` | ✅ [文档](docs/step-02-bson-parsing.md) |
 | 3 | ObjectId 与 JSON | `OID` 生成（时间戳+随机+计数器）、`fromjson`（shell 宽松语法、`$oid`/`$date`） | `bson/oid.h`, `bson/json.cpp` | ⬜ |
 | 4 | BSON 比较与字段路径 | 规范类型序、`woCompare`、跨数值类型比较、`FieldRef`、点路径与数组展开 | `bsonelement.cpp`, `db/field_ref.h`, `bson/dotted_path` | ⬜ |
 | 5 | RecordStore | `RecordId`、`RecordData`、`RecordStore` 接口与内存实现、游标 | `db/storage/record_store.h`, `db/record_id.h` | ⬜ |
