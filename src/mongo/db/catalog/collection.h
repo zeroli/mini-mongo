@@ -17,11 +17,16 @@ namespace mongo {
 // WriteUnitOfWork.
 class Collection {
 public:
-    Collection(NamespaceString nss, RecordStore* recordStore)
-        : nss_(std::move(nss)), recordStore_(recordStore) {}
+    Collection(NamespaceString nss, RecordStore* recordStore);
 
     const NamespaceString& ns() const {
         return nss_;
+    }
+
+    // Unique per collection instance, like MongoDB's collection UUID: a collection that is dropped
+    // and recreated under the same name gets a new id, so long-lived cursors can detect it.
+    long long uuid() const {
+        return uuid_;
     }
 
     RecordStore* getRecordStore() const {
@@ -57,6 +62,7 @@ public:
 
 private:
     NamespaceString nss_;
+    long long uuid_;
     RecordStore* recordStore_;
 };
 

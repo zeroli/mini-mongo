@@ -14,6 +14,7 @@ namespace mongo {
     X(NoSuchKey, 4)               \
     X(UnknownError, 8)            \
     X(FailedToParse, 9)           \
+    X(Unauthorized, 13)           \
     X(TypeMismatch, 14)           \
     X(Overflow, 15)               \
     X(InvalidLength, 16)          \
@@ -22,13 +23,16 @@ namespace mongo {
     X(InvalidBSON, 22)            \
     X(NamespaceNotFound, 26)      \
     X(IndexNotFound, 27)          \
+    X(CursorNotFound, 43)         \
     X(NamespaceExists, 48)        \
     X(DollarPrefixedFieldName, 52) \
     X(InvalidIdField, 53)         \
     X(CommandNotFound, 59)        \
     X(ImmutableField, 66)         \
     X(InvalidNamespace, 73)       \
+    X(QueryPlanKilled, 175)       \
     X(NotImplemented, 238)        \
+    X(QueryExceededMemoryLimitNoDiskUseAllowed, 292) \
     X(BSONObjectTooLarge, 10334)  \
     X(DuplicateKey, 11000)
 

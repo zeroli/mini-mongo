@@ -22,7 +22,6 @@ struct Helpers {
     static std::vector<BSONObj> findAll(OperationContext* opCtx, const NamespaceString& nss);
 
     // Documents matching `filter`, in natural order, at most `limit` of them (0 = no limit).
-    // A full collection scan; Step 8 replaces it with a query plan.
     static StatusWith<std::vector<BSONObj>> find(OperationContext* opCtx,
                                                  const NamespaceString& nss,
                                                  const BSONObj& filter,

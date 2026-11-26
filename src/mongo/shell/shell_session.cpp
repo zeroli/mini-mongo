@@ -5,11 +5,16 @@
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/catalog/create_collection.h"
 #include "mongo/db/dbhelpers.h"
+#include "mongo/db/query/find.h"
+#include "mongo/db/query/get_executor.h"
 #include "mongo/util/assert_util.h"
 
 namespace mongo {
 
 namespace {
+
+// mongosh shows 20 documents at a time; "it" fetches the next 20.
+constexpr long long kShellBatchSize = 20;
 
 constexpr const char* kHelp =
     "  use <db>                          switch the current database\n"
@@ -20,8 +25,10 @@ constexpr const char* kHelp =
     "  db.dropDatabase()                 drop the current database\n"
     "  db.<coll>.insertOne(doc)          insert a document\n"
     "  db.<coll>.insertMany([docs])      insert documents in order\n"
-    "  db.<coll>.find([filter])          list matching documents\n"
-    "  db.<coll>.findOne([filter])       first matching document\n"
+    "  db.<coll>.find([filter], [proj])  query; may be followed by .sort(spec) .skip(n)\n"
+    "                                    .limit(n) .batchSize(n) .explain()\n"
+    "  it                                show more results of the last find\n"
+    "  db.<coll>.findOne([filter], [proj]) first matching document\n"
     "  db.<coll>.countDocuments([filter]) number of matching documents\n"
     "  db.<coll>.deleteOne(filter)       delete the first match\n"
     "  db.<coll>.deleteMany(filter)      delete all matches\n"
@@ -75,6 +82,70 @@ BSONObj requiredObjectArg(const BSONObj& args, int index, std::string_view metho
     return optionalObjectArg(args, index, method);
 }
 
+long long requiredNumberArg(const BSONObj& args, std::string_view method) {
+    const BSONElement element = arg(args, 0);
+    uassert(ErrorCodes::TypeMismatch, std::string(method) + " requires a number", element.isNumber());
+    return element.numberLong();
+}
+
+// Splits "users.find({a: 1}).sort({b: -1}).limit(5)" (the text after "db.") into calls. The
+// first name keeps its dots ("users.find"); arguments are parsed as a JSON array.
+std::vector<ShellSession::Call> parseCalls(std::string_view text) {
+    std::vector<ShellSession::Call> calls;
+    std::size_t position = 0;
+    while (position < text.size()) {
+        const std::size_t open = text.find('(', position);
+        if (open == std::string_view::npos) {
+            throw SyntaxError("expected '(' after " + std::string(text.substr(position)));
+        }
+        ShellSession::Call call;
+        call.name = std::string(trim(text.substr(position, open - position)));
+
+        // Find the matching ')', ignoring parentheses inside string literals.
+        int depth = 0;
+        char quote = 0;
+        std::size_t close = std::string_view::npos;
+        for (std::size_t i = open; i < text.size(); ++i) {
+            const char c = text[i];
+            if (quote) {
+                if (c == '\\') {
+                    ++i;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '(') {
+                ++depth;
+            } else if (c == ')' && --depth == 0) {
+                close = i;
+                break;
+            }
+        }
+        if (close == std::string_view::npos) {
+            throw SyntaxError("missing ')' in call to " + call.name);
+        }
+        try {
+            call.args = fromjson("[" + std::string(text.substr(open + 1, close - open - 1)) + "]");
+        } catch (const DBException& exception) {
+            throw SyntaxError(exception.reason());
+        }
+        calls.push_back(std::move(call));
+
+        position = close + 1;
+        while (position < text.size() && (text[position] == ' ' || text[position] == '\t')) {
+            ++position;
+        }
+        if (position < text.size()) {
+            if (text[position] != '.') {
+                throw SyntaxError("unexpected text after call: " + std::string(text.substr(position)));
+            }
+            ++position;
+        }
+    }
+    return calls;
+}
+
 std::string joinLines(const std::vector<BSONObj>& docs) {
     std::string out;
     for (const BSONObj& doc : docs) {
@@ -108,6 +179,9 @@ std::string ShellSession::execute(std::string_view statement) {
         if (text == "db") {
             return db_;
         }
+        if (text == "it") {
+            return nextPage();
+        }
         if (startsWith(text, "use ")) {
             const std::string name(trim(text.substr(4)));
             uassert(ErrorCodes::InvalidNamespace,
@@ -137,17 +211,7 @@ std::string ShellSession::execute(std::string_view statement) {
         if (!startsWith(text, "db.") || text.back() != ')') {
             throw SyntaxError("unrecognized statement: " + std::string(text) + " (try 'help')");
         }
-        const std::size_t open = text.find('(');
-        const std::string_view callee = text.substr(3, open - 3);
-        const std::string argsText(text.substr(open + 1, text.size() - open - 2));
-        BSONObj args;
-        try {
-            // Parsing the arguments as a JSON array handles nesting, quotes and constructors.
-            args = fromjson("[" + argsText + "]");
-        } catch (const DBException& exception) {
-            throw SyntaxError(exception.reason());
-        }
-        return executeDbCall(callee, args);
+        return executeDbCall(parseCalls(text.substr(3)));
     } catch (const SyntaxError& error) {
         return std::string("SyntaxError: ") + error.what();
     } catch (const DBException& exception) {
@@ -155,13 +219,115 @@ std::string ShellSession::execute(std::string_view statement) {
     }
 }
 
-std::string ShellSession::executeDbCall(std::string_view callee, const BSONObj& args) {
+std::string ShellSession::executeDbCall(const std::vector<Call>& calls) {
+    const std::string& callee = calls.front().name;
     // Collection names may contain dots: in db.a.b.find(), the collection is "a.b".
     const std::size_t lastDot = callee.rfind('.');
-    if (lastDot == std::string_view::npos) {
-        return executeDatabaseMethod(callee, args);
+    if (lastDot == std::string::npos) {
+        if (calls.size() > 1) {
+            throw SyntaxError("chained calls are only supported after find()");
+        }
+        return executeDatabaseMethod(callee, calls.front().args);
     }
-    return executeCollectionMethod(callee.substr(0, lastDot), callee.substr(lastDot + 1), args);
+    const std::string_view collection = std::string_view(callee).substr(0, lastDot);
+    const std::string_view method = std::string_view(callee).substr(lastDot + 1);
+    if (method == "find") {
+        return executeFind(collection, calls);
+    }
+    if (calls.size() > 1) {
+        throw SyntaxError("chained calls are only supported after find()");
+    }
+    return executeCollectionMethod(collection, method, calls.front().args);
+}
+
+std::string ShellSession::executeFind(std::string_view collection, const std::vector<Call>& calls) {
+    FindCommandRequest request;
+    request.nss = NamespaceString(db_, collection);
+    request.filter = optionalObjectArg(calls[0].args, 0, "find");
+    request.projection = optionalObjectArg(calls[0].args, 1, "find");
+    request.batchSize = kShellBatchSize;
+    bool explain = false;
+    for (std::size_t i = 1; i < calls.size(); ++i) {
+        const Call& call = calls[i];
+        if (explain) {
+            throw SyntaxError("explain() must be the last call");
+        }
+        if (call.name == "sort") {
+            request.sort = requiredObjectArg(call.args, 0, call.name);
+        } else if (call.name == "skip") {
+            request.skip = requiredNumberArg(call.args, call.name);
+        } else if (call.name == "limit") {
+            // As in mongosh, a negative limit means "this many, in a single batch".
+            const long long limit = requiredNumberArg(call.args, call.name);
+            request.limit = limit < 0 ? -limit : limit;
+            request.singleBatch = limit < 0;
+        } else if (call.name == "batchSize") {
+            request.batchSize = requiredNumberArg(call.args, call.name);
+        } else if (call.name == "explain") {
+            explain = true;
+        } else {
+            throw SyntaxError("cursor." + call.name + " is not a function");
+        }
+    }
+
+    auto opCtx = service_->makeOperationContext();
+    if (explain) {
+        return explainFind(opCtx.get(), std::move(request));
+    }
+
+    // Starting a new query abandons the previous cursor.
+    if (cursorId_ != 0) {
+        killCursor(opCtx.get(), cursorId_);
+        cursorId_ = 0;
+    }
+    const CursorResponse response = uassertStatusOK(runFind(opCtx.get(), request));
+    cursorId_ = response.cursorId;
+    cursorNss_ = response.nss;
+    return formatBatch(response);
+}
+
+std::string ShellSession::explainFind(OperationContext* opCtx, FindCommandRequest request) {
+    request.batchSize.reset();
+    auto query = uassertStatusOK(CanonicalQuery::canonicalize(std::move(request)));
+    const BSONObj parsedQuery = query->root()->serialize();
+    const NamespaceString nss = query->nss();
+    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    auto executor = getExecutorFind(opCtx, collection, std::move(query));
+    long long returned = 0;
+    BSONObj doc;
+    while (executor->getNext(&doc) == PlanExecutor::ADVANCED) {
+        ++returned;
+    }
+    BSONObjBuilder result;
+    result.append("namespace", nss.ns());
+    result.append("parsedQuery", parsedQuery);
+    BSONObjBuilder stats(result.subobjStart("executionStats"));
+    stats.append("nReturned", returned);
+    stats.append("executionStages", executor->explain());
+    stats.done();
+    return result.obj().toString();
+}
+
+std::string ShellSession::nextPage() {
+    if (cursorId_ == 0) {
+        return "no cursor";
+    }
+    auto opCtx = service_->makeOperationContext();
+    auto response = runGetMore(opCtx.get(), cursorNss_, cursorId_, kShellBatchSize);
+    if (!response.isOK()) {
+        cursorId_ = 0;
+        uassertStatusOK(response.getStatus());
+    }
+    cursorId_ = response.getValue().cursorId;
+    return formatBatch(response.getValue());
+}
+
+std::string ShellSession::formatBatch(const CursorResponse& response) {
+    std::string out = joinLines(response.batch);
+    if (response.cursorId != 0) {
+        out += (out.empty() ? "" : "\n") + std::string("Type \"it\" for more");
+    }
+    return out;
 }
 
 std::string ShellSession::executeDatabaseMethod(std::string_view method, const BSONObj& args) {
@@ -222,12 +388,15 @@ std::string ShellSession::executeCollectionMethod(std::string_view collection,
         ids.done();
         return result.obj().toString();
     }
-    if (method == "find") {
-        return joinLines(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))));
-    }
     if (method == "findOne") {
-        const auto docs = uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method), 1));
-        return docs.empty() ? "null" : docs.front().toString();
+        FindCommandRequest request;
+        request.nss = nss;
+        request.filter = optionalObjectArg(args, 0, method);
+        request.projection = optionalObjectArg(args, 1, method);
+        request.limit = 1;
+        request.singleBatch = true;
+        const CursorResponse response = uassertStatusOK(runFind(op, request));
+        return response.batch.empty() ? "null" : response.batch.front().toString();
     }
     if (method == "countDocuments") {
         return std::to_string(uassertStatusOK(Helpers::find(op, nss, optionalObjectArg(args, 0, method))).size());

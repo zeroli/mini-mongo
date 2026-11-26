@@ -115,6 +115,40 @@ void testFilters() {
     CHECK_EQ(shell.run("db.p.find()"), std::string("{ _id: 2, name: \"Bob\", age: 25, tags: [ \"b\" ] }"));
 }
 
+void testCursorsAndModifiers() {
+    Shell shell;
+    std::string docs = "db.n.insertMany([";
+    for (int i = 0; i < 25; ++i) {
+        docs += (i ? "," : "") + std::string("{_id: ") + std::to_string(i) + ", v: " + std::to_string(i % 5) + "}";
+    }
+    shell.run(docs + "])");
+
+    const std::string firstPage = shell.run("db.n.find({}, {_id: 1})");
+    CHECK(firstPage.find("{ _id: 19 }\nType \"it\" for more") != std::string::npos);
+    CHECK(firstPage.find("{ _id: 20 }") == std::string::npos);
+    CHECK_EQ(shell.run("it"), std::string("{ _id: 20 }\n{ _id: 21 }\n{ _id: 22 }\n{ _id: 23 }\n{ _id: 24 }"));
+    CHECK_EQ(shell.run("it"), std::string("no cursor"));
+
+    CHECK_EQ(shell.run("db.n.find({v: 4}, {v: 0}).sort({_id: -1}).skip(1).limit(2)"),
+             std::string("{ _id: 19 }\n{ _id: 14 }"));
+    CHECK_EQ(shell.run("db.n.find().sort({v: -1, _id: 1}).limit(3)"),
+             std::string("{ _id: 4, v: 4 }\n{ _id: 9, v: 4 }\n{ _id: 14, v: 4 }"));
+    CHECK_EQ(shell.run("db.n.find().batchSize(2).limit(-3)"), std::string("{ _id: 0, v: 0 }\n{ _id: 1, v: 1 }"));
+    CHECK_EQ(shell.run("db.n.findOne({v: 3}, {_id: 0})"), std::string("{ v: 3 }"));
+
+    const std::string explain = shell.run("db.n.find({v: 1}).sort({_id: -1}).limit(2).explain()");
+    CHECK(explain.find("nReturned: 2") != std::string::npos);
+    CHECK(explain.find("stage: \"LIMIT\"") != std::string::npos);
+    CHECK(explain.find("stage: \"COLLSCAN\"") != std::string::npos);
+
+    CHECK_EQ(shell.run("db.n.find().sort({v: 2})"),
+             std::string("MongoServerError[BadValue]: $sort key ordering must be 1 (for ascending) or -1 (for descending)"));
+    CHECK_EQ(shell.run("db.n.find().frob()"), std::string("SyntaxError: cursor.frob is not a function"));
+    CHECK_EQ(shell.run("db.n.insertOne({a: 1}).limit(1)"),
+             std::string("SyntaxError: chained calls are only supported after find()"));
+    CHECK_EQ(shell.run("db.n.find({s: ')'}).limit(1)"), std::string());
+}
+
 void testExit() {
     Shell shell;
     CHECK(!shell.session.exitRequested());
@@ -131,6 +165,7 @@ int main() {
     testDeleteAndDrop();
     testCollectionsAndDatabases();
     testFilters();
+    testCursorsAndModifiers();
     testExit();
     return testing::report("shell_session");
 }

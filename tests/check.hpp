@@ -39,10 +39,11 @@ inline int report(const char* suite) {
         }                                                                                  \
     } while (0)
 
+// Copies both operands: `actual` is often a reference into a temporary (e.g. status().reason()).
 #define CHECK_EQ(actual, expected)                                                         \
     do {                                                                                   \
-        const auto& a_ = (actual);                                                         \
-        const auto& e_ = (expected);                                                       \
+        const auto a_ = (actual);                                                          \
+        const auto e_ = (expected);                                                        \
         if (!(a_ == e_)) {                                                                 \
             ++testing::failures;                                                           \
             std::cerr << __FILE__ << ':' << __LINE__ << ": CHECK_EQ(" #actual ", " #expected  \

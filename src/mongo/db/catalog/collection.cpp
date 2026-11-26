@@ -1,11 +1,15 @@
 #include "mongo/db/catalog/collection.h"
 
+#include <atomic>
+
 #include "mongo/bson/bsonobjbuilder.h"
 #include "mongo/util/assert_util.h"
 
 namespace mongo {
 
 namespace {
+
+std::atomic<long long> nextCollectionUuid{1};
 
 Status duplicateKeyError(const NamespaceString& nss, const BSONElement& id) {
     BSONObjBuilder key;
@@ -16,6 +20,9 @@ Status duplicateKeyError(const NamespaceString& nss, const BSONElement& id) {
 }
 
 } // namespace
+
+Collection::Collection(NamespaceString nss, RecordStore* recordStore)
+    : nss_(std::move(nss)), uuid_(nextCollectionUuid++), recordStore_(recordStore) {}
 
 StatusWith<RecordId> Collection::insertDocument(OperationContext* opCtx, const BSONObj& doc) {
     const BSONElement id = doc.firstElement();

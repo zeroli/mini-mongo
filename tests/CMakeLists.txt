@@ -27,15 +27,19 @@ minimongo_unit_test(test_shell_session)
 minimongo_unit_test(test_matcher_path)
 minimongo_unit_test(test_expression_parser)
 minimongo_unit_test(test_matcher)
+minimongo_unit_test(test_projection)
+minimongo_unit_test(test_query_parsing)
+minimongo_unit_test(test_plan_stages)
+minimongo_unit_test(test_find_cursor)
 
 # mongod smoke tests.
 add_test(NAME mongod_version COMMAND mongod --version)
 set_tests_properties(mongod_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "db version v0\\.7\\.0 \\(mini-mongo step 7\\)")
+  PASS_REGULAR_EXPRESSION "db version v0\\.8\\.0 \\(mini-mongo step 8\\)")
 
 add_test(NAME shell_version COMMAND mongo --version)
 set_tests_properties(shell_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "MongoDB shell version v0\\.7\\.0 \\(mini-mongo step 7\\)")
+  PASS_REGULAR_EXPRESSION "MongoDB shell version v0\\.8\\.0 \\(mini-mongo step 8\\)")
 
 add_test(NAME shell_eval COMMAND mongo
   --eval "db.users.insertOne({_id: 1, name: 'Alice'})"

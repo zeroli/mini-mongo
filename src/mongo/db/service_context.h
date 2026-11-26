@@ -4,6 +4,7 @@
 #include <string>
 
 #include "mongo/db/catalog/collection_catalog.h"
+#include "mongo/db/cursor_manager.h"
 #include "mongo/db/operation_context.h"
 #include "mongo/db/storage/kv/kv_engine.h"
 
@@ -27,6 +28,10 @@ public:
         return &catalog_;
     }
 
+    CursorManager* getCursorManager() {
+        return &cursorManager_;
+    }
+
     std::unique_ptr<OperationContext> makeOperationContext() {
         return std::make_unique<OperationContext>(this, storageEngine_->newRecoveryUnit());
     }
@@ -40,6 +45,8 @@ public:
 private:
     std::unique_ptr<KVEngine> storageEngine_;
     CollectionCatalog catalog_;
+    // Declared last so that open cursors are destroyed before the collections they read.
+    CursorManager cursorManager_;
     long long nextIdent_ = 0;
 };
 

@@ -4,6 +4,8 @@
 #include "mongo/db/catalog/create_collection.h"
 #include "mongo/db/matcher/expression_parser.h"
 #include "mongo/db/ops/insert.h"
+#include "mongo/db/query/canonical_query.h"
+#include "mongo/db/query/get_executor.h"
 #include "mongo/db/storage/write_unit_of_work.h"
 
 namespace mongo {
@@ -12,26 +14,26 @@ StatusWith<std::vector<BSONObj>> Helpers::find(OperationContext* opCtx,
                                                const NamespaceString& nss,
                                                const BSONObj& filter,
                                                long long limit) {
-    auto parsed = MatchExpressionParser::parse(filter);
-    if (!parsed.isOK()) {
-        return parsed.getStatus();
+    FindCommandRequest request;
+    request.nss = nss;
+    request.filter = filter;
+    if (limit > 0) {
+        request.limit = limit;
     }
-    const std::unique_ptr<MatchExpression> matcher = std::move(parsed).getValue();
-
-    std::vector<BSONObj> docs;
+    auto query = CanonicalQuery::canonicalize(std::move(request));
+    if (!query.isOK()) {
+        return query.getStatus();
+    }
     const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
-    if (!collection) {
-        return docs;
-    }
-    auto cursor = collection->getCursor(opCtx);
-    while (auto record = cursor->next()) {
-        BSONObj doc = record->data.toBson();
-        if (matcher->matchesBSON(doc)) {
-            docs.push_back(std::move(doc));
-            if (limit > 0 && static_cast<long long>(docs.size()) >= limit) {
-                break;
-            }
+    std::vector<BSONObj> docs;
+    try {
+        auto executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
+        BSONObj doc;
+        while (executor->getNext(&doc) == PlanExecutor::ADVANCED) {
+            docs.push_back(doc);
         }
+    } catch (const DBException& exception) {
+        return exception.toStatus();
     }
     return docs;
 }
