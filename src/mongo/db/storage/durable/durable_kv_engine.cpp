@@ -205,15 +205,18 @@ public:
     }
 
     void replayInsert(const std::string& keyString, const BSONObj& key) {
+        std::lock_guard<std::mutex> guard(mutex_);
         entries_[keyString] = key.getOwned();
     }
 
     void replayRemove(const std::string& keyString) {
+        std::lock_guard<std::mutex> guard(mutex_);
         entries_.erase(keyString);
     }
 
     // {table, kind: "index", ordering, unique, numEntries}, then {ks, key} per entry.
     void writeCheckpoint(std::string& out) const {
+        std::lock_guard<std::mutex> guard(mutex_);
         appendDocument(out, BSON("table" << ident() << "kind" << "index" << "ordering"
                                          << static_cast<long long>(getOrdering().bits()) << "unique" << isUnique()
                                          << "numEntries" << static_cast<long long>(entries_.size())));

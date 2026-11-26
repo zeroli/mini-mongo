@@ -14,8 +14,8 @@ void registerGenericCommands(CommandRegistry& registry) {
     registry.add(
         "hello",
         "describes the server: role, limits and wire protocol versions",
-        [](OperationContext*, const OpMsgRequest&, BSONObjBuilder& result) {
-            result.append("isWritablePrimary", true);
+        [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder& result) {
+            opCtx->getServiceContext()->getReplicationCoordinator()->appendHelloFields(result);
             result.append("maxBsonObjectSize", kBSONObjMaxUserSize);
             result.append("maxMessageSizeBytes", 48'000'000);
             result.append("maxWriteBatchSize", 100'000);
@@ -50,6 +50,15 @@ void registerGenericCommands(CommandRegistry& registry) {
         "stop the server",
         [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder&) {
             opCtx->getServiceContext()->requestShutdown();
+        },
+        {},
+        true);
+
+    registry.add(
+        "replSetGetStatus",
+        "the replication state of this member",
+        [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder& result) {
+            opCtx->getServiceContext()->getReplicationCoordinator()->appendStatus(result);
         },
         {},
         true);

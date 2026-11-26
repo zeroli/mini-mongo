@@ -23,6 +23,7 @@ void appendWithoutOk(BSONObjBuilder& result, const BSONObj& reply) {
 void runCreateIndexesCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("createIndexes", request.body, {"indexes", "commitQuorum"});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     const std::vector<BSONObj> specs = request.getObjects("createIndexes", "indexes", true);
     appendWithoutOk(result, uassertStatusOK(createIndexes(opCtx, nss, specs)));
 }
@@ -30,6 +31,7 @@ void runCreateIndexesCommand(OperationContext* opCtx, const OpMsgRequest& reques
 void runDropIndexesCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("dropIndexes", request.body, {"index"});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     const BSONElement index = request.body["index"];
     uassert(40414, "BSON field 'dropIndexes.index' is missing but a required field", !index.eoo());
     appendWithoutOk(result, uassertStatusOK(dropIndexes(opCtx, nss, index)));

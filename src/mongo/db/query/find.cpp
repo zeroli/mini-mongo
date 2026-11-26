@@ -4,6 +4,7 @@
 #include "mongo/db/cursor_manager.h"
 #include "mongo/db/db_raii.h"
 #include "mongo/db/query/get_executor.h"
+#include "mongo/db/repl/replication_coordinator.h"
 #include "mongo/db/service_context.h"
 
 namespace mongo {
@@ -14,8 +15,22 @@ CursorManager* cursorManager(OperationContext* opCtx) {
     return opCtx->getServiceContext()->getCursorManager();
 }
 
-// Fills `out` from `executor`; returns true if the executor is exhausted.
-bool fillBatch(PlanExecutor& executor, std::optional<long long> batchSize, std::vector<BSONObj>& out) {
+// For a read of the oplog: the newest entry the reader may see, taken before reading. Entries after
+// it may belong to units of work that are still running.
+std::optional<Timestamp> oplogVisibility(OperationContext* opCtx, const NamespaceString& nss) {
+    repl::ReplicationCoordinator* coordinator = repl::ReplicationCoordinator::get(opCtx);
+    if (nss != repl::oplogNss() || !coordinator->getOplog()->isInitialized()) {
+        return std::nullopt;
+    }
+    return coordinator->getOplog()->visibleTimestamp();
+}
+
+// Fills `out` from `executor`; returns true if the executor is exhausted. An oplog entry past
+// `visibility` ends the batch and the cursor; the reader asks again later.
+bool fillBatch(PlanExecutor& executor,
+               std::optional<long long> batchSize,
+               std::optional<Timestamp> visibility,
+               std::vector<BSONObj>& out) {
     long long bytes = 0;
     while (!batchSize || static_cast<long long>(out.size()) < *batchSize) {
         // Leave room for the reply envelope within the 16MB message limit.
@@ -24,6 +39,10 @@ bool fillBatch(PlanExecutor& executor, std::optional<long long> batchSize, std::
         }
         BSONObj doc;
         if (executor.getNext(&doc) == PlanExecutor::IS_EOF) {
+            return true;
+        }
+        if (const BSONElement ts = doc["ts"];
+            visibility && ts.type() == bsonTimestamp && *visibility < ts.timestamp()) {
             return true;
         }
         bytes += doc.objsize();
@@ -57,6 +76,7 @@ StatusWith<CursorResponse> runFind(OperationContext* opCtx, const FindCommandReq
     }
     AutoGetCollection autoCollection(opCtx, request.nss, MODE_IS);
     const Collection* collection = autoCollection.getCollection();
+    const std::optional<Timestamp> visibility = oplogVisibility(opCtx, request.nss);
     std::unique_ptr<PlanExecutor> executor;
     try {
         executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
@@ -67,8 +87,8 @@ StatusWith<CursorResponse> runFind(OperationContext* opCtx, const FindCommandReq
     try {
         CursorResponse response;
         response.nss = request.nss;
-        const bool exhausted =
-            fillBatch(*executor, request.batchSize ? request.batchSize : kDefaultFirstBatchSize, response.batch);
+        const bool exhausted = fillBatch(*executor, request.batchSize ? request.batchSize : kDefaultFirstBatchSize,
+                                         visibility, response.batch);
         if (!exhausted && !request.singleBatch) {
             executor->saveState();
             executor->detachFromOperationContext();
@@ -103,10 +123,11 @@ StatusWith<CursorResponse> runGetMore(OperationContext* opCtx,
     try {
         // Released before the pin: the cursor is parked again only after its locks are gone.
         AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+        const std::optional<Timestamp> visibility = oplogVisibility(opCtx, nss);
         PlanExecutor& executor = *cursor->executor;
         executor.reattachToOperationContext(opCtx);
         executor.restoreState();
-        const bool exhausted = fillBatch(executor, batchSize, response.batch);
+        const bool exhausted = fillBatch(executor, batchSize, visibility, response.batch);
         cursor->numReturned += static_cast<long long>(response.batch.size());
         if (exhausted) {
             pin->deleteUnderlying();

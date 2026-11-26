@@ -4,6 +4,7 @@
 
 #include "mongo/bson/bsonobjbuilder.h"
 #include "mongo/db/commands/command_groups.h"
+#include "mongo/db/repl/replication_coordinator.h"
 #include "mongo/util/assert_util.h"
 
 namespace mongo {
@@ -104,6 +105,10 @@ void appendCursorResponse(BSONObjBuilder& result,
     cursor.append("id", cursorId);
     cursor.append("ns", ns);
     cursor.done();
+}
+
+void checkCanWrite(OperationContext* opCtx, const NamespaceString& nss) {
+    repl::ReplicationCoordinator::get(opCtx)->checkCanAcceptWritesFor(nss);
 }
 
 void checkKnownFields(std::string_view structName, const BSONObj& body, const std::vector<std::string_view>& allowed) {

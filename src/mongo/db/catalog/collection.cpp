@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "mongo/bson/bsonobjbuilder.h"
+#include "mongo/db/repl/oplog.h"
 #include "mongo/util/assert_util.h"
 
 namespace mongo {
@@ -29,6 +30,7 @@ StatusWith<RecordId> Collection::insertDocument(OperationContext* opCtx, const B
         recordStore_->deleteRecord(opCtx, id);
         return status;
     }
+    repl::OpObserver::onInsert(opCtx, nss_, doc);
     return id;
 }
 
@@ -44,12 +46,18 @@ Status Collection::updateDocument(OperationContext* opCtx, const RecordId& id, c
     if (Status status = indexCatalog_.updateRecord(opCtx, oldDoc, newDoc, id); !status.isOK()) {
         return status;
     }
-    return recordStore_->updateRecord(opCtx, id, newDoc.objdata(), newDoc.objsize());
+    if (Status status = recordStore_->updateRecord(opCtx, id, newDoc.objdata(), newDoc.objsize()); !status.isOK()) {
+        return status;
+    }
+    repl::OpObserver::onUpdate(opCtx, nss_, newDoc);
+    return Status::OK();
 }
 
 void Collection::deleteDocument(OperationContext* opCtx, const RecordId& id) {
-    indexCatalog_.unindexRecord(opCtx, docFor(opCtx, id), id);
+    const BSONObj doc = docFor(opCtx, id);
+    indexCatalog_.unindexRecord(opCtx, doc, id);
     recordStore_->deleteRecord(opCtx, id);
+    repl::OpObserver::onDelete(opCtx, nss_, doc["_id"]);
 }
 
 BSONObj Collection::docFor(OperationContext* opCtx, const RecordId& id) const {

@@ -10,6 +10,7 @@
 #include "mongo/db/concurrency/lock_manager.h"
 #include "mongo/db/cursor_manager.h"
 #include "mongo/db/operation_context.h"
+#include "mongo/db/repl/replication_coordinator.h"
 #include "mongo/db/storage/durable_catalog.h"
 #include "mongo/db/storage/kv/kv_engine.h"
 
@@ -45,6 +46,10 @@ public:
 
     LockManager* getLockManager() {
         return &lockManager_;
+    }
+
+    repl::ReplicationCoordinator* getReplicationCoordinator() {
+        return &replicationCoordinator_;
     }
 
     std::unique_ptr<OperationContext> makeOperationContext() {
@@ -86,6 +91,7 @@ private:
     std::unique_ptr<KVEngine> storageEngine_;
     std::unique_ptr<DurableCatalog> durableCatalog_;
     CollectionCatalog catalog_;
+    repl::ReplicationCoordinator replicationCoordinator_;
     // Declared after the catalog so that open cursors are destroyed before the collections they read.
     CursorManager cursorManager_;
     std::atomic<long long> nextIdent_{0};

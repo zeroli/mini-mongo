@@ -49,6 +49,7 @@ bool parseOrdered(const BSONObj& body) {
 void runInsertCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("insert", request.body, {"documents", "ordered", "bypassDocumentValidation"});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     const std::vector<BSONObj> documents = request.getObjects("insert", "documents", true);
     const bool ordered = parseOrdered(request.body);
 
@@ -73,6 +74,7 @@ void runInsertCommand(OperationContext* opCtx, const OpMsgRequest& request, BSON
 void runUpdateCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("update", request.body, {"updates", "ordered", "bypassDocumentValidation"});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     const std::vector<BSONObj> updates = request.getObjects("update", "updates", true);
     const bool ordered = parseOrdered(request.body);
 
@@ -136,6 +138,7 @@ void runUpdateCommand(OperationContext* opCtx, const OpMsgRequest& request, BSON
 void runDeleteCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("delete", request.body, {"deletes", "ordered"});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     const std::vector<BSONObj> deletes = request.getObjects("delete", "deletes", true);
     const bool ordered = parseOrdered(request.body);
 

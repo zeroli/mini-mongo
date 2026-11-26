@@ -82,6 +82,9 @@ void appendCursorResponse(BSONObjBuilder& result,
                           const std::vector<BSONObj>& batch,
                           bool isFirstBatch);
 
+// Throws unless this server may accept writes to `nss`: NotWritablePrimary on a secondary.
+void checkCanWrite(OperationContext* opCtx, const NamespaceString& nss);
+
 // Throws 40415 unless every field of `body` is in `allowed` (generic fields like $db are always
 // allowed).
 void checkKnownFields(std::string_view structName, const BSONObj& body, const std::vector<std::string_view>& allowed);

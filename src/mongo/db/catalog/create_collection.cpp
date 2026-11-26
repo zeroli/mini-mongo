@@ -3,6 +3,7 @@
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/concurrency/d_concurrency.h"
 #include "mongo/db/ops/insert.h"
+#include "mongo/db/repl/oplog.h"
 #include "mongo/db/service_context.h"
 #include "mongo/db/storage/write_unit_of_work.h"
 
@@ -33,6 +34,7 @@ Status createCollection(OperationContext* opCtx, const NamespaceString& nss) {
     // is still alive.
     catalog->registerCollection(opCtx, std::move(collection));
     service->getDurableCatalog()->addCollection(opCtx, nss, ident);
+    repl::OpObserver::onCreateCollection(opCtx, nss);
     if (Status status = registered->getIndexCatalog()->createIndex(opCtx, IndexDescriptor::idIndexSpec());
         !status.isOK()) {
         return status;
@@ -66,6 +68,7 @@ Status dropCollection(OperationContext* opCtx, const NamespaceString& nss) {
     }
     catalog->deregisterCollection(opCtx, nss);
     opCtx->getServiceContext()->getDurableCatalog()->removeCollection(opCtx, nss);
+    repl::OpObserver::onDropCollection(opCtx, nss);
     wuow.commit();
     return Status::OK();
 }

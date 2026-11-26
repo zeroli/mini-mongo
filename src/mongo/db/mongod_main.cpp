@@ -6,6 +6,9 @@
 #include <memory>
 #include <string>
 
+#include "mongo/client/dbclient_connection.h"
+#include "mongo/db/repl/background_sync.h"
+#include "mongo/db/repl/replication_coordinator.h"
 #include "mongo/db/service_context.h"
 #include "mongo/db/storage/durable/durable_kv_engine.h"
 #include "mongo/db/storage/ephemeral/ephemeral_kv_engine.h"
@@ -36,6 +39,9 @@ void printHelp() {
                  "  --syncdelay <s>   seconds between checkpoints (default 60)\n"
                  "  --journalCommitInterval <ms>\n"
                  "                    milliseconds between journal syncs (default 100)\n"
+                 "  --replSet <name>  member of replica set <name>: primary, unless --syncFrom\n"
+                 "  --syncFrom <host:port>\n"
+                 "                    run as a secondary replicating from this member\n"
                  "  --help            show this usage information\n"
                  "  --version         show version information\n";
 }
@@ -51,6 +57,13 @@ int parseInt(const std::string& option, const std::string& text, int min, int ma
             option + " must be between " + std::to_string(min) + " and " + std::to_string(max) + ": " + text,
             value >= min && value <= max);
     return value;
+}
+
+// "host:port" -> {host, port}.
+std::pair<std::string, int> parseHostAndPort(const std::string& text) {
+    const auto colon = text.rfind(':');
+    uassert(ErrorCodes::BadValue, "expected host:port, got " + text, colon != std::string::npos && colon > 0);
+    return {text.substr(0, colon), parseInt("--syncFrom", text.substr(colon + 1), 1, 65535)};
 }
 
 std::unique_ptr<KVEngine> openStorageEngine(const std::string& name, const std::string& dbpath) {
@@ -82,6 +95,8 @@ int mongodMain(int argc, char* argv[]) {
     std::string storageEngine = "durable";
     int syncDelaySeconds = 60;
     int journalCommitIntervalMillis = 100;
+    std::string replSet;
+    std::string syncFrom;
     for (int i = 1; i < argc; ++i) {
         const std::string option{argv[i]};
         if (option == "--help" || option == "-h") {
@@ -112,6 +127,14 @@ int mongodMain(int argc, char* argv[]) {
             syncDelaySeconds = parseInt(option, argv[++i], 1, 9'999'999);
             continue;
         }
+        if (option == "--replSet" && i + 1 < argc) {
+            replSet = argv[++i];
+            continue;
+        }
+        if (option == "--syncFrom" && i + 1 < argc) {
+            syncFrom = argv[++i];
+            continue;
+        }
         if (option == "--journalCommitInterval" && i + 1 < argc) {
             journalCommitIntervalMillis = parseInt(option, argv[++i], 1, 500);
             continue;
@@ -121,6 +144,26 @@ int mongodMain(int argc, char* argv[]) {
 
     std::cerr << versionString() << std::endl;
     ServiceContext service(openStorageEngine(storageEngine, dbpath));
+    uassert(ErrorCodes::BadValue, "--syncFrom requires --replSet", syncFrom.empty() || !replSet.empty());
+    std::unique_ptr<repl::BackgroundSync> backgroundSync;
+    if (!replSet.empty()) {
+        const auto state = syncFrom.empty() ? repl::ReplicationCoordinator::MemberState::kPrimary
+                                            : repl::ReplicationCoordinator::MemberState::kSecondary;
+        auto opCtx = service.makeOperationContext();
+        service.getReplicationCoordinator()->startReplication(opCtx.get(), replSet, state, syncFrom);
+        std::cerr << "replica set " << replSet << ": "
+                  << (syncFrom.empty() ? std::string("PRIMARY") : "SECONDARY, syncing from " + syncFrom) << std::endl;
+        if (!syncFrom.empty()) {
+            const auto [host, sourcePort] = parseHostAndPort(syncFrom);
+            backgroundSync = std::make_unique<repl::BackgroundSync>(
+                &service,
+                [host = host, sourcePort = sourcePort]() -> std::unique_ptr<DBClientBase> {
+                    return DBClientConnection::connect(host, sourcePort, "mini-mongo replication");
+                },
+                std::chrono::milliseconds(100));
+            backgroundSync->start();
+        }
+    }
     StorageBackgroundTasks storageTasks(&service, std::chrono::milliseconds(journalCommitIntervalMillis),
                                         std::chrono::seconds(syncDelaySeconds));
     TransportServer server(&service, bindIp, port, true);
@@ -132,6 +175,9 @@ int mongodMain(int argc, char* argv[]) {
 
     service.waitForShutdown();
     std::cerr << "shutting down" << std::endl;
+    if (backgroundSync) {
+        backgroundSync->shutdown();
+    }
     server.shutdown();
     storageTasks.shutdown();
     // A clean shutdown leaves an empty journal, so the next start has nothing to replay.

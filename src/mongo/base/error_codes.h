@@ -38,6 +38,7 @@ namespace mongo {
     X(CannotCreateIndex, 67)      \
     X(IndexAlreadyExists, 68)     \
     X(InvalidOptions, 72)         \
+    X(NoReplicationEnabled, 76)   \
     X(CursorInUse, 143)           \
     X(InvalidNamespace, 73)       \
     X(IndexOptionsConflict, 85)   \
@@ -50,6 +51,7 @@ namespace mongo {
     X(QueryExceededMemoryLimitNoDiskUseAllowed, 292) \
     X(BSONObjectTooLarge, 10334)  \
     X(DuplicateKey, 11000)        \
+    X(NotWritablePrimary, 10107)  \
     X(SocketException, 9001)
 
 class ErrorCodes {

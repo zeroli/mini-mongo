@@ -88,6 +88,9 @@ add_library(minimongo_core STATIC
   src/mongo/db/query/projection.cpp
   src/mongo/db/query/query_planner.cpp
   src/mongo/db/query/sort_pattern.cpp
+  src/mongo/db/repl/background_sync.cpp
+  src/mongo/db/repl/oplog.cpp
+  src/mongo/db/repl/replication_coordinator.cpp
   src/mongo/db/service_context.cpp
   src/mongo/db/service_entry_point.cpp
   src/mongo/db/storage/durable/durable_kv_engine.cpp

@@ -33,6 +33,8 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | `src/mongo/db/update/` | `src/mongo/db/update/` | 更新操作符 |
 | `src/mongo/db/pipeline/` | `src/mongo/db/pipeline/` | 聚合管道 |
 | `src/mongo/db/commands/` | `src/mongo/db/commands/` | 命令实现 |
+| `src/mongo/db/concurrency/` | `src/mongo/db/concurrency/` | LockManager、Locker |
+| `src/mongo/db/repl/` | `src/mongo/db/repl/` | oplog、复制 |
 | `src/mongo/rpc/`, `transport/` | 同名 | OP_MSG、网络 |
 | `src/mongo/shell/` | mongosh | 交互式 shell |
 | `tests/` | `*_test.cpp` | 单元测试（自制 `check.hpp`） |
@@ -61,7 +63,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码（document sequence、moreToCome、CRC-32C 校验和）、Socket 抽象（Winsock/BSD）、每连接一线程的 `TransportServer`、全局锁、`DBClientConnection` 与 hello 握手、`mongod --port`、`shutdown` 命令 | `transport/`, `rpc/`, `util/net/`, `client/` | ✅ [文档](docs/step-14-wire-protocol.md) |
 | 15 | 并发控制 | `LockManager`（IS/IX/S/X、FIFO 队列、超时）、`Locker`（递归、层次检查）、Global/DB/Collection 锁与 `AutoGetCollection`、无文档级锁时集合锁升级为 S/X、查询让步（yield）、游标 pin、`lockInfo` | `db/concurrency/`, `db/db_raii.*` | ✅ [文档](docs/step-15-concurrency.md) |
 | 16 | 持久化 | `DurableKVEngine`：内存表 + redo-only journal（CRC、LSN、撕裂尾部检测、group commit）+ 原子 checkpoint + 启动恢复；`_mdb_catalog` 持久目录与 `loadCatalog`；`--dbpath`、`fsync` 命令 | `db/storage/durable/`, `db/storage/durable_catalog.*` | ✅ [文档](docs/step-16-persistence.md) |
-| 17 | 复制 | oplog 生成、幂等 apply、简化主从复制 | `db/repl/oplog.h` | ⬜ |
+| 17 | 复制 | `local.oplog.rs` 与 `OpObserver`（同一 unit of work 写 oplog）、oplog slot 与可见性时间戳、幂等 `applyOplogEntry`、`BackgroundSync` 拉取应用、`--replSet` / `--syncFrom`、`NotWritablePrimary`、`replSetGetStatus`（无选举） | `db/repl/` | ✅ [文档](docs/step-17-replication.md) |
 
 计划会随学习进展调整，调整时会在此表中注明。
 

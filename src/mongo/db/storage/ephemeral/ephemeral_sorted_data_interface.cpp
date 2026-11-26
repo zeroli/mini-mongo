@@ -20,10 +20,12 @@ bool startsWith(std::string_view text, std::string_view prefix) {
 // Re-seeks from the last returned KeyString on every call, like the ephemeral record cursor.
 class EphemeralSortedDataInterface::EphemeralCursor : public SortedDataInterface::Cursor {
 public:
-    EphemeralCursor(const Entries* entries, bool forward) : entries_(entries), forward_(forward) {}
+    EphemeralCursor(const Entries* entries, std::mutex* mutex, bool forward)
+        : entries_(entries), mutex_(mutex), forward_(forward) {}
 
     std::optional<IndexKeyEntry> seek(std::string_view keyString) override {
         exhausted_ = false;
+        std::lock_guard<std::mutex> guard(*mutex_);
         if (forward_) {
             return positionAt(entries_->lower_bound(keyString));
         }
@@ -34,6 +36,7 @@ public:
         if (exhausted_) {
             return std::nullopt;
         }
+        std::lock_guard<std::mutex> guard(*mutex_);
         if (!lastKey_) {
             return positionAt(forward_ ? entries_->begin() : before(entries_->end()));
         }
@@ -65,6 +68,7 @@ private:
     }
 
     const Entries* entries_;
+    std::mutex* mutex_;
     bool forward_;
     std::optional<std::string> lastKey_;
     bool exhausted_ = false;
@@ -74,24 +78,33 @@ void EphemeralSortedDataInterface::insert(OperationContext* opCtx,
                                           const std::string& keyString,
                                           const BSONObj& key) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
+    std::lock_guard<std::mutex> guard(mutex_);
     if (!entries_.emplace(keyString, key.getOwned()).second) {
         return;
     }
-    opCtx->recoveryUnit()->onRollback([this, keyString] { entries_.erase(keyString); });
+    opCtx->recoveryUnit()->onRollback([this, keyString] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        entries_.erase(keyString);
+    });
 }
 
 void EphemeralSortedDataInterface::unindex(OperationContext* opCtx, const std::string& keyString) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = entries_.find(keyString);
     if (it == entries_.end()) {
         return;
     }
     BSONObj key = it->second;
     entries_.erase(it);
-    opCtx->recoveryUnit()->onRollback([this, keyString, key] { entries_.emplace(keyString, key); });
+    opCtx->recoveryUnit()->onRollback([this, keyString, key] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        entries_.emplace(keyString, key);
+    });
 }
 
 Status EphemeralSortedDataInterface::dupKeyCheck(OperationContext*, std::string_view keyString) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     const std::string_view prefix = key_string::withoutRecordId(keyString);
     const RecordId self = key_string::decodeRecordIdAtEnd(keyString);
     for (auto it = entries_.lower_bound(prefix); it != entries_.end() && startsWith(it->first, prefix); ++it) {
@@ -104,6 +117,7 @@ Status EphemeralSortedDataInterface::dupKeyCheck(OperationContext*, std::string_
 
 std::optional<RecordId> EphemeralSortedDataInterface::findLoc(OperationContext*,
                                                               std::string_view keyWithoutRecordId) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = entries_.lower_bound(keyWithoutRecordId);
     if (it == entries_.end() || !startsWith(it->first, keyWithoutRecordId) ||
         it->first.size() != keyWithoutRecordId.size() + 8) {
@@ -113,12 +127,13 @@ std::optional<RecordId> EphemeralSortedDataInterface::findLoc(OperationContext*,
 }
 
 long long EphemeralSortedDataInterface::numEntries(OperationContext*) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     return static_cast<long long>(entries_.size());
 }
 
 std::unique_ptr<SortedDataInterface::Cursor> EphemeralSortedDataInterface::newCursor(OperationContext*,
                                                                                      bool forward) const {
-    return std::make_unique<EphemeralCursor>(&entries_, forward);
+    return std::make_unique<EphemeralCursor>(&entries_, &mutex_, forward);
 }
 
 } // namespace mongo

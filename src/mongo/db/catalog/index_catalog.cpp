@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "mongo/db/repl/oplog.h"
 #include "mongo/db/service_context.h"
 #include "mongo/db/storage/write_unit_of_work.h"
 #include "mongo/util/assert_util.h"
@@ -119,6 +120,7 @@ Status IndexCatalog::createIndex(OperationContext* opCtx, const BSONObj& spec) {
         entries_.erase(std::find_if(entries_.begin(), entries_.end(), [&](const auto& e) { return e.get() == added; }));
     });
     service->getDurableCatalog()->addIndex(opCtx, nss_, spec, ident);
+    repl::OpObserver::onCreateIndex(opCtx, nss_, spec);
     wuow.commit();
     return Status::OK();
 }
@@ -153,6 +155,7 @@ Status IndexCatalog::dropIndex(OperationContext* opCtx, const std::string& name)
     opCtx->recoveryUnit()->onRollback(
         [this, position, removed] { entries_.insert(entries_.begin() + position, removed); });
     opCtx->getServiceContext()->getDurableCatalog()->removeIndex(opCtx, nss_, name);
+    repl::OpObserver::onDropIndex(opCtx, nss_, name);
     wuow.commit();
     return Status::OK();
 }

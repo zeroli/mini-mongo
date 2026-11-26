@@ -36,11 +36,21 @@ public:
         return &locker_;
     }
 
+    // False while a secondary applies oplog entries: those writes must not produce new entries.
+    bool writesAreReplicated() const {
+        return writesAreReplicated_;
+    }
+
+    void setReplicatedWrites(bool replicated) {
+        writesAreReplicated_ = replicated;
+    }
+
 private:
     ServiceContext* serviceContext_ = nullptr;
     Locker locker_;
     // Destroyed first: an unfinished unit of work rolls back while the locks are still held.
     std::unique_ptr<RecoveryUnit> recoveryUnit_;
+    bool writesAreReplicated_ = true;
 };
 
 } // namespace mongo

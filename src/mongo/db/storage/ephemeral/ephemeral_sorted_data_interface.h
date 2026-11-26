@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <mutex>
 #include <string>
 
 #include "mongo/db/storage/sorted_data_interface.h"
@@ -8,7 +9,8 @@
 namespace mongo {
 
 // An in-memory index: std::map from KeyString (with RecordId) to the BSON key. Like
-// EphemeralRecordStore, writes apply immediately and register rollback handlers.
+// EphemeralRecordStore, writes apply immediately and register rollback handlers, and a mutex
+// guards the map: the oplog's index is written without a collection lock.
 class EphemeralSortedDataInterface : public SortedDataInterface {
 public:
     using SortedDataInterface::SortedDataInterface;
@@ -21,6 +23,7 @@ public:
     std::unique_ptr<Cursor> newCursor(OperationContext* opCtx, bool forward) const override;
 
 protected:
+    mutable std::mutex mutex_;
     std::map<std::string, BSONObj, std::less<>> entries_;
 
 private:

@@ -15,13 +15,15 @@ using command_helpers::checkKnownFields;
 
 void runCreateCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder&) {
     checkKnownFields("create", request.body, {});
-    uassertStatusOK(
-        createCollection(opCtx, command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body)));
+    const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
+    uassertStatusOK(createCollection(opCtx, nss));
 }
 
 void runDropCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("drop", request.body, {});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    command_helpers::checkCanWrite(opCtx, nss);
     // Held across the lookup and the drop, so nIndexesWas belongs to the dropped collection.
     Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
@@ -35,6 +37,7 @@ void runDropCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONOb
 void runDropDatabaseCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("dropDatabase", request.body, {});
     const std::string db = request.getDatabase();
+    command_helpers::checkCanWrite(opCtx, NamespaceString(db, "$cmd"));
     uassertStatusOK(dropDatabase(opCtx, db));
     result.append("dropped", db);
 }
