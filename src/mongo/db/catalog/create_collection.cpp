@@ -1,6 +1,7 @@
 #include "mongo/db/catalog/create_collection.h"
 
 #include "mongo/db/catalog/collection_catalog.h"
+#include "mongo/db/concurrency/d_concurrency.h"
 #include "mongo/db/ops/insert.h"
 #include "mongo/db/service_context.h"
 #include "mongo/db/storage/write_unit_of_work.h"
@@ -11,6 +12,8 @@ Status createCollection(OperationContext* opCtx, const NamespaceString& nss) {
     if (Status status = userAllowedCreateNS(nss); !status.isOK()) {
         return status;
     }
+    // Changing the set of collections of a database takes the database exclusively.
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     CollectionCatalog* catalog = CollectionCatalog::get(opCtx);
     if (catalog->lookupCollectionByNamespace(nss)) {
         return Status(ErrorCodes::NamespaceExists, "Collection " + nss.ns() + " already exists.");
@@ -38,6 +41,9 @@ Status createCollection(OperationContext* opCtx, const NamespaceString& nss) {
 }
 
 Status dropCollection(OperationContext* opCtx, const NamespaceString& nss) {
+    // Nobody else holds even an intent lock on the database, so no query is using the collection
+    // (yielded queries notice the drop when they restore).
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     CollectionCatalog* catalog = CollectionCatalog::get(opCtx);
     Collection* collection = catalog->lookupCollectionByNamespace(nss);
     if (!collection) {
@@ -63,6 +69,7 @@ Status dropCollection(OperationContext* opCtx, const NamespaceString& nss) {
 }
 
 Status dropDatabase(OperationContext* opCtx, std::string_view db) {
+    Lock::DBLock dbLock(opCtx, db, MODE_X);
     WriteUnitOfWork wuow(opCtx);
     for (const NamespaceString& nss : CollectionCatalog::get(opCtx)->getAllCollectionNamesFromDb(db)) {
         if (Status status = dropCollection(opCtx, nss); !status.isOK()) {

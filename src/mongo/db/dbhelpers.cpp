@@ -2,6 +2,7 @@
 
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/catalog/create_collection.h"
+#include "mongo/db/db_raii.h"
 #include "mongo/db/matcher/expression_parser.h"
 #include "mongo/db/ops/insert.h"
 #include "mongo/db/query/canonical_query.h"
@@ -24,7 +25,8 @@ StatusWith<std::vector<BSONObj>> Helpers::find(OperationContext* opCtx,
     if (!query.isOK()) {
         return query.getStatus();
     }
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+    const Collection* collection = autoCollection.getCollection();
     std::vector<BSONObj> docs;
     try {
         auto executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
@@ -45,6 +47,24 @@ StatusWith<BSONObj> Helpers::insert(OperationContext* opCtx, const NamespaceStri
     }
     const BSONObj toInsert = fixed.getValue();
 
+    {
+        // The common case: the collection exists and only it is locked, so inserts into other
+        // collections of the database run in parallel.
+        AutoGetCollection autoCollection(opCtx, nss, MODE_IX);
+        if (Collection* collection = autoCollection.getCollection()) {
+            WriteUnitOfWork wuow(opCtx);
+            auto inserted = collection->insertDocument(opCtx, toInsert);
+            if (!inserted.isOK()) {
+                return inserted.getStatus();
+            }
+            wuow.commit();
+            return toInsert;
+        }
+    }
+
+    // Creating the collection needs the database in MODE_X. An IX lock cannot be upgraded, so it
+    // was released above and another operation may have created the collection meanwhile.
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     WriteUnitOfWork wuow(opCtx);
     CollectionCatalog* catalog = CollectionCatalog::get(opCtx);
     Collection* collection = catalog->lookupCollectionByNamespace(nss);
@@ -65,7 +85,8 @@ StatusWith<BSONObj> Helpers::insert(OperationContext* opCtx, const NamespaceStri
 
 std::vector<BSONObj> Helpers::findAll(OperationContext* opCtx, const NamespaceString& nss) {
     std::vector<BSONObj> docs;
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+    const Collection* collection = autoCollection.getCollection();
     if (!collection) {
         return docs;
     }
@@ -79,7 +100,8 @@ std::vector<BSONObj> Helpers::findAll(OperationContext* opCtx, const NamespaceSt
 std::optional<BSONObj> Helpers::findById(OperationContext* opCtx,
                                          const NamespaceString& nss,
                                          const BSONElement& id) {
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+    const Collection* collection = autoCollection.getCollection();
     if (!collection) {
         return std::nullopt;
     }
@@ -91,7 +113,8 @@ std::optional<BSONObj> Helpers::findById(OperationContext* opCtx,
 }
 
 long long Helpers::deleteById(OperationContext* opCtx, const NamespaceString& nss, const BSONElement& id) {
-    Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IX);
+    Collection* collection = autoCollection.getCollection();
     if (!collection) {
         return 0;
     }
@@ -106,7 +129,8 @@ long long Helpers::deleteById(OperationContext* opCtx, const NamespaceString& ns
 }
 
 long long Helpers::count(OperationContext* opCtx, const NamespaceString& nss) {
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+    const Collection* collection = autoCollection.getCollection();
     return collection ? collection->numRecords(opCtx) : 0;
 }
 

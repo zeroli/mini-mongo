@@ -17,16 +17,21 @@ bool EphemeralKVEngine::hasIdent(std::string_view ident) const {
 
 Status EphemeralKVEngine::createRecordStore(OperationContext* opCtx, std::string_view ident) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
+    std::lock_guard<std::mutex> guard(mutex_);
     if (hasIdent(ident)) {
         return Status(ErrorCodes::NamespaceExists, "ident already exists: " + std::string(ident));
     }
     std::string name(ident);
     recordStores_.emplace(name, std::make_unique<EphemeralRecordStore>(name));
-    opCtx->recoveryUnit()->onRollback([this, name] { recordStores_.erase(name); });
+    opCtx->recoveryUnit()->onRollback([this, name] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        recordStores_.erase(name);
+    });
     return Status::OK();
 }
 
 RecordStore* EphemeralKVEngine::getRecordStore(std::string_view ident) {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = recordStores_.find(ident);
     return it == recordStores_.end() ? nullptr : it->second.get();
 }
@@ -36,27 +41,34 @@ Status EphemeralKVEngine::createSortedDataInterface(OperationContext* opCtx,
                                                     Ordering ordering,
                                                     bool unique) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
+    std::lock_guard<std::mutex> guard(mutex_);
     if (hasIdent(ident)) {
         return Status(ErrorCodes::NamespaceExists, "ident already exists: " + std::string(ident));
     }
     std::string name(ident);
     sortedDataInterfaces_.emplace(name, std::make_unique<EphemeralSortedDataInterface>(name, ordering, unique));
-    opCtx->recoveryUnit()->onRollback([this, name] { sortedDataInterfaces_.erase(name); });
+    opCtx->recoveryUnit()->onRollback([this, name] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        sortedDataInterfaces_.erase(name);
+    });
     return Status::OK();
 }
 
 SortedDataInterface* EphemeralKVEngine::getSortedDataInterface(std::string_view ident) {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = sortedDataInterfaces_.find(ident);
     return it == sortedDataInterfaces_.end() ? nullptr : it->second.get();
 }
 
 Status EphemeralKVEngine::dropIdent(OperationContext* opCtx, std::string_view ident) {
     invariant(opCtx->recoveryUnit()->inUnitOfWork());
+    std::lock_guard<std::mutex> guard(mutex_);
     if (!hasIdent(ident)) {
         return Status(ErrorCodes::NoSuchKey, "ident not found: " + std::string(ident));
     }
     std::string name(ident);
     opCtx->recoveryUnit()->onCommit([this, name] {
+        std::lock_guard<std::mutex> commitGuard(mutex_);
         recordStores_.erase(name);
         sortedDataInterfaces_.erase(name);
     });
@@ -64,6 +76,7 @@ Status EphemeralKVEngine::dropIdent(OperationContext* opCtx, std::string_view id
 }
 
 std::vector<std::string> EphemeralKVEngine::getAllIdents() const {
+    std::lock_guard<std::mutex> guard(mutex_);
     std::vector<std::string> idents;
     for (const auto& [ident, store] : recordStores_) {
         idents.push_back(ident);

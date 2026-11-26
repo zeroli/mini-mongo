@@ -22,6 +22,7 @@ namespace mongo {
     X(ProtocolError, 17)          \
     X(IllegalOperation, 20)       \
     X(InvalidBSON, 22)            \
+    X(LockTimeout, 24)            \
     X(NamespaceNotFound, 26)      \
     X(IndexNotFound, 27)          \
     X(PathNotViable, 28)          \
@@ -36,6 +37,7 @@ namespace mongo {
     X(CannotCreateIndex, 67)      \
     X(IndexAlreadyExists, 68)     \
     X(InvalidOptions, 72)         \
+    X(CursorInUse, 143)           \
     X(InvalidNamespace, 73)       \
     X(IndexOptionsConflict, 85)   \
     X(IndexKeySpecsConflict, 86)  \

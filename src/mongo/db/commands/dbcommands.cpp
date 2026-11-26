@@ -3,6 +3,7 @@
 #include "mongo/db/catalog/create_collection.h"
 #include "mongo/db/commands.h"
 #include "mongo/db/commands/command_groups.h"
+#include "mongo/db/concurrency/d_concurrency.h"
 #include "mongo/db/matcher/expression_parser.h"
 #include "mongo/util/assert_util.h"
 
@@ -21,6 +22,8 @@ void runCreateCommand(OperationContext* opCtx, const OpMsgRequest& request, BSON
 void runDropCommand(OperationContext* opCtx, const OpMsgRequest& request, BSONObjBuilder& result) {
     checkKnownFields("drop", request.body, {});
     const NamespaceString nss = command_helpers::parseNsCollectionRequired(request.getDatabase(), request.body);
+    // Held across the lookup and the drop, so nIndexesWas belongs to the dropped collection.
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
     uassert(ErrorCodes::NamespaceNotFound, "ns not found", collection);
     const int numIndexes = collection->getIndexCatalog()->numIndexes();
@@ -50,6 +53,8 @@ void runListCollectionsCommand(OperationContext* opCtx, const OpMsgRequest& requ
     const bool nameOnly = body["nameOnly"].trueValue();
 
     std::vector<BSONObj> batch;
+    // No collection of the database can be created or dropped meanwhile; that needs MODE_X.
+    Lock::DBLock dbLock(opCtx, db, MODE_IS);
     CollectionCatalog* catalog = CollectionCatalog::get(opCtx);
     for (const NamespaceString& nss : catalog->getAllCollectionNamesFromDb(db)) {
         BSONObjBuilder entry;
@@ -78,8 +83,15 @@ void runListDatabasesCommand(OperationContext* opCtx, const OpMsgRequest& reques
     long long totalSize = 0;
     BSONArrayBuilder databases(result.subarrayStart("databases"));
     for (const std::string& db : catalog->getAllDbNames()) {
+        // One database at a time, so listDatabases never blocks the whole server.
+        Lock::DBLock dbLock(opCtx, db, MODE_IS);
+        const std::vector<NamespaceString> collections = catalog->getAllCollectionNamesFromDb(db);
+        if (collections.empty()) {
+            continue;  // Dropped after getAllDbNames().
+        }
         long long size = 0;
-        for (const NamespaceString& nss : catalog->getAllCollectionNamesFromDb(db)) {
+        for (const NamespaceString& nss : collections) {
+            Lock::CollectionLock collectionLock(opCtx, nss, MODE_IS);
             size += catalog->lookupCollectionByNamespace(nss)->dataSize(opCtx);
         }
         totalSize += size;

@@ -41,7 +41,12 @@ add_library(minimongo_core STATIC
   src/mongo/db/commands/generic_commands.cpp
   src/mongo/db/commands/index_commands.cpp
   src/mongo/db/commands/write_commands.cpp
+  src/mongo/db/concurrency/d_concurrency.cpp
+  src/mongo/db/concurrency/lock_manager.cpp
+  src/mongo/db/concurrency/lock_manager_defs.cpp
+  src/mongo/db/concurrency/locker.cpp
   src/mongo/db/cursor_manager.cpp
+  src/mongo/db/db_raii.cpp
   src/mongo/db/dbhelpers.cpp
   src/mongo/db/exec/collection_scan.cpp
   src/mongo/db/exec/fetch.cpp
@@ -64,6 +69,7 @@ add_library(minimongo_core STATIC
   src/mongo/db/matcher/expression_parser.cpp
   src/mongo/db/matcher/path.cpp
   src/mongo/db/namespace_string.cpp
+  src/mongo/db/operation_context.cpp
   src/mongo/db/ops/insert.cpp
   src/mongo/db/ops/write_ops.cpp
   src/mongo/db/pipeline/accumulator.cpp

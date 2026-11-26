@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,7 +17,9 @@ namespace mongo {
 // registering or deregistering inside a WriteUnitOfWork is undone if the unit aborts.
 //
 // MongoDB's catalog is an immutable, copy-on-write structure keyed by UUID so that readers never
-// block; mini-mongo uses a plain map until concurrency arrives in Step 15.
+// block; mini-mongo uses a map behind a mutex. The mutex only protects the map: a Collection* stays
+// valid while the caller holds a lock on its collection or database, because dropping a
+// collection takes its database in MODE_X.
 class CollectionCatalog {
 public:
     // The catalog of the operation's ServiceContext.
@@ -34,6 +37,7 @@ public:
     std::vector<NamespaceString> getAllCollectionNamesFromDb(std::string_view db) const;
 
 private:
+    mutable std::mutex mutex_;
     std::map<NamespaceString, std::shared_ptr<Collection>> collections_;
 };
 

@@ -1,7 +1,10 @@
 #include "mongo/db/query/plan_executor.h"
 
+#include <thread>
+
 #include "mongo/bson/bsonobjbuilder.h"
 #include "mongo/db/exec/multi_plan.h"
+#include "mongo/db/query/query_knobs.h"
 
 namespace mongo {
 
@@ -18,6 +21,7 @@ PlanExecutor::PlanExecutor(OperationContext* opCtx,
 
 PlanExecutor::ExecState PlanExecutor::getNext(BSONObj* out, RecordId* recordId) {
     while (true) {
+        maybeYield();
         WorkingSetID id = kInvalidWorkingSetId;
         switch (root_->work(&id)) {
             case PlanStage::ADVANCED: {
@@ -34,12 +38,46 @@ PlanExecutor::ExecState PlanExecutor::getNext(BSONObj* out, RecordId* recordId) 
             case PlanStage::NEED_TIME:
                 break;
             case PlanStage::NEED_YIELD:
-                // Real yielding releases locks here (Step 15).
-                saveState();
-                restoreState();
+                yield();
                 break;
         }
     }
+}
+
+void PlanExecutor::maybeYield() {
+    const auto now = std::chrono::steady_clock::now();
+    if (++worksSinceYield_ < internalQueryExecYieldIterations.load() &&
+        now - lastYield_ < std::chrono::milliseconds(internalQueryExecYieldPeriodMS.load())) {
+        return;
+    }
+    if (!opCtx_->lockState()->isLocked()) {
+        // Nothing to give away.
+        worksSinceYield_ = 0;
+        lastYield_ = now;
+        return;
+    }
+    yield();
+}
+
+void PlanExecutor::yield() {
+    worksSinceYield_ = 0;
+    saveState();
+    Locker* locker = opCtx_->lockState();
+    // Inside a unit of work or under a recursively held lock, giving the locks away would let
+    // others see or change what the caller relies on.
+    if (locker->isLocked() && locker->canSaveLockState() && !opCtx_->recoveryUnit()->inUnitOfWork()) {
+        Locker::LockSnapshot snapshot;
+        locker->saveLockStateAndUnlock(&snapshot);
+        ++numYields_;
+        if (onYieldForTest_) {
+            onYieldForTest_();
+        } else {
+            std::this_thread::yield();
+        }
+        locker->restoreLockState(snapshot);
+    }
+    lastYield_ = std::chrono::steady_clock::now();
+    restoreState();
 }
 
 void PlanExecutor::saveState() {

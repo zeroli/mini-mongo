@@ -1,8 +1,8 @@
 #include "mongo/db/query/find.h"
 
 #include "mongo/bson/bsonobjbuilder.h"
-#include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/cursor_manager.h"
+#include "mongo/db/db_raii.h"
 #include "mongo/db/query/get_executor.h"
 #include "mongo/db/service_context.h"
 
@@ -55,7 +55,8 @@ StatusWith<CursorResponse> runFind(OperationContext* opCtx, const FindCommandReq
     if (!query.isOK()) {
         return query.getStatus();
     }
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
+    AutoGetCollection autoCollection(opCtx, request.nss, MODE_IS);
+    const Collection* collection = autoCollection.getCollection();
     std::unique_ptr<PlanExecutor> executor;
     try {
         executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
@@ -84,10 +85,13 @@ StatusWith<CursorResponse> runGetMore(OperationContext* opCtx,
                                       long long cursorId,
                                       std::optional<long long> batchSize) {
     CursorManager* manager = cursorManager(opCtx);
-    ClientCursor* cursor = manager->find(cursorId);
-    if (!cursor) {
-        return Status(ErrorCodes::CursorNotFound, "cursor id " + std::to_string(cursorId) + " not found");
+    std::unique_ptr<ClientCursorPin> pin;
+    try {
+        pin = manager->pinCursor(cursorId);
+    } catch (const DBException& exception) {
+        return exception.toStatus();
     }
+    ClientCursor* cursor = pin->getCursor();
     if (cursor->nss != nss) {
         return Status(ErrorCodes::Unauthorized,
                       "Requested getMore on namespace '" + nss.ns() + "', but cursor belongs to a different namespace " +
@@ -97,13 +101,15 @@ StatusWith<CursorResponse> runGetMore(OperationContext* opCtx,
     CursorResponse response;
     response.nss = nss;
     try {
+        // Released before the pin: the cursor is parked again only after its locks are gone.
+        AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
         PlanExecutor& executor = *cursor->executor;
         executor.reattachToOperationContext(opCtx);
         executor.restoreState();
         const bool exhausted = fillBatch(executor, batchSize, response.batch);
         cursor->numReturned += static_cast<long long>(response.batch.size());
         if (exhausted) {
-            manager->erase(cursorId);
+            pin->deleteUnderlying();
         } else {
             executor.saveState();
             executor.detachFromOperationContext();
@@ -111,14 +117,14 @@ StatusWith<CursorResponse> runGetMore(OperationContext* opCtx,
         }
     } catch (const DBException& exception) {
         // A failed getMore leaves the plan in an unknown state, so the cursor is closed.
-        manager->erase(cursorId);
+        pin->deleteUnderlying();
         return exception.toStatus().withContext("Executor error during getMore");
     }
     return response;
 }
 
 bool killCursor(OperationContext* opCtx, long long cursorId) {
-    return cursorManager(opCtx)->erase(cursorId);
+    return cursorManager(opCtx)->killCursor(cursorId);
 }
 
 } // namespace mongo

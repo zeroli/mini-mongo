@@ -1,7 +1,7 @@
 #include "mongo/db/ops/write_ops.h"
 
 #include "mongo/bson/bsonobjbuilder.h"
-#include "mongo/db/catalog/collection_catalog.h"
+#include "mongo/db/db_raii.h"
 #include "mongo/db/dbhelpers.h"
 #include "mongo/db/exec/write_stages.h"
 #include "mongo/db/matcher/expression_parser.h"
@@ -40,16 +40,21 @@ StatusWith<UpdateResult> performUpdate(OperationContext* opCtx, const UpdateRequ
 
     UpdateResult result;
     try {
-        Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
-        if (collection) {
-            WorkingSet workingSet;
-            auto scan = getScanForWrite(opCtx, collection, &workingSet, request.query, *query.getValue());
-            UpdateStage update(opCtx, &workingSet, std::move(scan), collection, driver.getValue().get(),
-                               query.getValue().get(), request.multi);
-            runToCompletion(update);
-            result.numMatched = update.numMatched();
-            result.numModified = update.numModified();
+        {
+            AutoGetCollection autoCollection(opCtx, request.nss, MODE_IX);
+            if (Collection* collection = autoCollection.getCollection()) {
+                WorkingSet workingSet;
+                auto scan = getScanForWrite(opCtx, collection, &workingSet, request.query, *query.getValue());
+                UpdateStage update(opCtx, &workingSet, std::move(scan), collection, driver.getValue().get(),
+                                   query.getValue().get(), request.multi);
+                runToCompletion(update);
+                result.numMatched = update.numMatched();
+                result.numModified = update.numModified();
+            }
         }
+        // The insert may have to create the collection, which needs a stronger lock, so it runs
+        // after the update released its locks. Like in MongoDB, two concurrent upserts with the
+        // same query can therefore both insert; only a unique index prevents that.
         if (result.numMatched == 0 && request.upsert) {
             const BSONObj newDoc = uassertStatusOK(driver.getValue()->makeUpsertDocument(*query.getValue()));
             const BSONObj stored = uassertStatusOK(Helpers::insert(opCtx, request.nss, newDoc));
@@ -68,7 +73,8 @@ StatusWith<long long> performDelete(OperationContext* opCtx, const DeleteRequest
     if (!query.isOK()) {
         return query.getStatus();
     }
-    Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
+    AutoGetCollection autoCollection(opCtx, request.nss, MODE_IX);
+    Collection* collection = autoCollection.getCollection();
     if (!collection) {
         return 0LL;
     }

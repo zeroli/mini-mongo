@@ -11,6 +11,7 @@ CollectionCatalog* CollectionCatalog::get(OperationContext* opCtx) {
 }
 
 Collection* CollectionCatalog::lookupCollectionByNamespace(const NamespaceString& nss) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = collections_.find(nss);
     return it == collections_.end() ? nullptr : it->second.get();
 }
@@ -18,20 +19,29 @@ Collection* CollectionCatalog::lookupCollectionByNamespace(const NamespaceString
 void CollectionCatalog::registerCollection(OperationContext* opCtx,
                                            std::shared_ptr<Collection> collection) {
     const NamespaceString nss = collection->ns();
+    std::lock_guard<std::mutex> guard(mutex_);
     invariant(collections_.find(nss) == collections_.end());
     collections_.emplace(nss, std::move(collection));
-    opCtx->recoveryUnit()->onRollback([this, nss] { collections_.erase(nss); });
+    opCtx->recoveryUnit()->onRollback([this, nss] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        collections_.erase(nss);
+    });
 }
 
 void CollectionCatalog::deregisterCollection(OperationContext* opCtx, const NamespaceString& nss) {
+    std::lock_guard<std::mutex> guard(mutex_);
     const auto it = collections_.find(nss);
     invariant(it != collections_.end());
     std::shared_ptr<Collection> removed = std::move(it->second);
     collections_.erase(it);
-    opCtx->recoveryUnit()->onRollback([this, nss, removed] { collections_.emplace(nss, removed); });
+    opCtx->recoveryUnit()->onRollback([this, nss, removed] {
+        std::lock_guard<std::mutex> rollbackGuard(mutex_);
+        collections_.emplace(nss, removed);
+    });
 }
 
 std::vector<std::string> CollectionCatalog::getAllDbNames() const {
+    std::lock_guard<std::mutex> guard(mutex_);
     std::vector<std::string> names;
     for (const auto& [nss, collection] : collections_) {
         // The map is sorted by "db.coll", so equal databases are adjacent.
@@ -43,6 +53,7 @@ std::vector<std::string> CollectionCatalog::getAllDbNames() const {
 }
 
 std::vector<NamespaceString> CollectionCatalog::getAllCollectionNamesFromDb(std::string_view db) const {
+    std::lock_guard<std::mutex> guard(mutex_);
     std::vector<NamespaceString> names;
     for (const auto& [nss, collection] : collections_) {
         if (nss.db() == db) {

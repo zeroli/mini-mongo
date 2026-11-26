@@ -4,6 +4,7 @@
 #include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/catalog/create_collection.h"
 #include "mongo/db/catalog/index_key_validate.h"
+#include "mongo/db/concurrency/d_concurrency.h"
 #include "mongo/db/storage/write_unit_of_work.h"
 
 namespace mongo {
@@ -23,6 +24,9 @@ StatusWith<BSONObj> createIndexes(OperationContext* opCtx,
         validated.push_back(normalized.getValue());
     }
 
+    // A foreground index build, as in MongoDB before 4.2: the database is locked exclusively
+    // while the index is built, so no query sees a half-built index.
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     WriteUnitOfWork wuow(opCtx);
     CollectionCatalog* catalog = CollectionCatalog::get(opCtx);
     Collection* collection = catalog->lookupCollectionByNamespace(nss);
@@ -77,6 +81,7 @@ Status dropIndexByName(OperationContext* opCtx, IndexCatalog* indexCatalog, cons
 } // namespace
 
 StatusWith<BSONObj> dropIndexes(OperationContext* opCtx, const NamespaceString& nss, const BSONElement& index) {
+    Lock::DBLock dbLock(opCtx, nss.db(), MODE_X);
     Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
     if (!collection) {
         return Status(ErrorCodes::NamespaceNotFound, "ns not found " + nss.ns());

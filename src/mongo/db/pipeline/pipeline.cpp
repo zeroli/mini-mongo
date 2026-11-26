@@ -1,7 +1,7 @@
 #include "mongo/db/pipeline/pipeline.h"
 
 #include "mongo/bson/bsonobjbuilder.h"
-#include "mongo/db/catalog/collection_catalog.h"
+#include "mongo/db/db_raii.h"
 #include "mongo/db/query/canonical_query.h"
 #include "mongo/db/query/get_executor.h"
 #include "mongo/util/assert_util.h"
@@ -136,11 +136,14 @@ BSONObj Pipeline::serialize() const {
 
 namespace {
 
-std::unique_ptr<Pipeline> preparePipeline(OperationContext* opCtx, const NamespaceString& nss, const BSONElement& stages) {
+std::unique_ptr<Pipeline> preparePipeline(OperationContext* opCtx,
+                                          const Collection* collection,
+                                          const NamespaceString& nss,
+                                          const BSONElement& stages) {
     uassert(ErrorCodes::TypeMismatch, "'pipeline' option must be specified as an array", stages.type() == Array);
     auto pipeline = Pipeline::parse(stages.embeddedObject());
     pipeline->optimize();
-    pipeline->attachCursor(opCtx, CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss), nss);
+    pipeline->attachCursor(opCtx, collection, nss);
     return pipeline;
 }
 
@@ -150,7 +153,9 @@ StatusWith<std::vector<BSONObj>> runAggregate(OperationContext* opCtx,
                                               const NamespaceString& nss,
                                               const BSONElement& stages) {
     try {
-        auto pipeline = preparePipeline(opCtx, nss, stages);
+        // Held until every result is computed; the $cursor stage yields it now and then.
+        AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+        auto pipeline = preparePipeline(opCtx, autoCollection.getCollection(), nss, stages);
         std::vector<BSONObj> results;
         while (auto doc = pipeline->getNext()) {
             results.push_back(std::move(*doc));
@@ -163,7 +168,8 @@ StatusWith<std::vector<BSONObj>> runAggregate(OperationContext* opCtx,
 
 StatusWith<BSONObj> explainAggregate(OperationContext* opCtx, const NamespaceString& nss, const BSONElement& stages) {
     try {
-        auto pipeline = preparePipeline(opCtx, nss, stages);
+        AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+        auto pipeline = preparePipeline(opCtx, autoCollection.getCollection(), nss, stages);
         // Running the pipeline lets the query planner pick its winning plan.
         while (pipeline->getNext()) {
         }

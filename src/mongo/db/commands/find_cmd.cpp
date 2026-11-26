@@ -1,8 +1,8 @@
 #include "mongo/bson/bsonobjbuilder.h"
-#include "mongo/db/catalog/collection_catalog.h"
 #include "mongo/db/commands.h"
 #include "mongo/db/commands/command_groups.h"
 #include "mongo/db/cursor_manager.h"
+#include "mongo/db/db_raii.h"
 #include "mongo/db/pipeline/pipeline.h"
 #include "mongo/db/query/canonical_query.h"
 #include "mongo/db/query/find.h"
@@ -69,8 +69,8 @@ void explainFind(OperationContext* opCtx, FindCommandRequest find, bool withStat
     auto query = uassertStatusOK(CanonicalQuery::canonicalize(std::move(find)));
     const BSONObj parsedQuery = query->root()->serialize();
     const NamespaceString nss = query->nss();
-    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(nss);
-    auto executor = getExecutorFind(opCtx, collection, std::move(query));
+    AutoGetCollection autoCollection(opCtx, nss, MODE_IS);
+    auto executor = getExecutorFind(opCtx, autoCollection.getCollection(), std::move(query));
     long long returned = 0;
     BSONObj doc;
     while (executor->getNext(&doc) == PlanExecutor::ADVANCED) {

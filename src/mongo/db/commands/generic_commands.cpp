@@ -53,6 +53,30 @@ void registerGenericCommands(CommandRegistry& registry) {
         },
         {},
         true);
+
+    // {lockInfo: [{resourceId: "{Collection: test.c}", granted: [{mode, lockerId}], pending: [...]}]}
+    registry.add(
+        "lockInfo",
+        "every lock that is held or waited for",
+        [](OperationContext* opCtx, const OpMsgRequest&, BSONObjBuilder& result) {
+            const auto appendRequests = [](BSONObjBuilder& builder, const char* name,
+                                           const std::vector<LockManager::RequestInfo>& requests) {
+                BSONArrayBuilder array(builder.subarrayStart(name));
+                for (const LockManager::RequestInfo& request : requests) {
+                    array.append(BSON("mode" << modeName(request.mode) << "lockerId"
+                                             << static_cast<long long>(request.locker)));
+                }
+            };
+            BSONArrayBuilder resources(result.subarrayStart("lockInfo"));
+            for (const auto& info : opCtx->getServiceContext()->getLockManager()->getLockInfo()) {
+                BSONObjBuilder resource(resources.subobjStart());
+                resource.append("resourceId", info.resource.toString());
+                appendRequests(resource, "granted", info.granted);
+                appendRequests(resource, "pending", info.pending);
+            }
+        },
+        {},
+        true);
 }
 
 } // namespace mongo

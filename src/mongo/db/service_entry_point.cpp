@@ -22,7 +22,6 @@ BSONObj errorReply(const Status& status) {
 } // namespace
 
 BSONObj ServiceEntryPoint::handleRequest(const OpMsgRequest& request) {
-    std::lock_guard<std::mutex> globalLock(service_->getGlobalMutex());
     try {
         const std::string db = request.getDatabase();
         uassert(ErrorCodes::InvalidNamespace, "Invalid database name: '" + db + "'", NamespaceString::validDBName(db));

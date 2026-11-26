@@ -22,6 +22,11 @@ public:
 
     virtual std::unique_ptr<RecoveryUnit> newRecoveryUnit() = 0;
 
+    // Whether concurrent writers to one table are safe (WiredTiger: yes, with document-level
+    // concurrency control). If not, collection locks are taken in S/X instead of IS/IX, as MongoDB
+    // did for MMAPv1.
+    virtual bool supportsDocLocking() const = 0;
+
     // Creates an empty table. Rolled back if the unit of work aborts.
     virtual Status createRecordStore(OperationContext* opCtx, std::string_view ident) = 0;
 

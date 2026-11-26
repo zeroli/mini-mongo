@@ -3,19 +3,20 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 
 #include "mongo/db/catalog/collection_catalog.h"
+#include "mongo/db/concurrency/lock_manager.h"
 #include "mongo/db/cursor_manager.h"
 #include "mongo/db/operation_context.h"
 #include "mongo/db/storage/kv/kv_engine.h"
 
 namespace mongo {
 
-// The process-wide server state: the storage engine and the collection catalog. Every
-// OperationContext points back to it.
+// The process-wide server state: the storage engine, the collection catalog and the lock
+// manager. Every OperationContext points back to it. Shared by all connection threads.
+// MongoDB's lock manager is a process global; one per ServiceContext keeps tests independent.
 class ServiceContext {
 public:
     explicit ServiceContext(std::unique_ptr<KVEngine> storageEngine)
@@ -36,6 +37,10 @@ public:
         return &cursorManager_;
     }
 
+    LockManager* getLockManager() {
+        return &lockManager_;
+    }
+
     std::unique_ptr<OperationContext> makeOperationContext() {
         return std::make_unique<OperationContext>(this, storageEngine_->newRecoveryUnit());
     }
@@ -48,12 +53,6 @@ public:
 
     std::string newIndexIdent() {
         return "index-" + std::to_string(nextIdent_++);
-    }
-
-    // Serializes every request: nothing below the command layer is thread-safe yet. This is the
-    // "global lock" of early MongoDB versions; Step 15 replaces it with a LockManager.
-    std::mutex& getGlobalMutex() {
-        return globalMutex_;
     }
 
     // Asks the server to stop. Only sets a flag, so it is safe to call from a signal handler.
@@ -73,12 +72,12 @@ public:
     }
 
 private:
+    LockManager lockManager_;
     std::unique_ptr<KVEngine> storageEngine_;
     CollectionCatalog catalog_;
-    // Declared last so that open cursors are destroyed before the collections they read.
+    // Declared after the catalog so that open cursors are destroyed before the collections they read.
     CursorManager cursorManager_;
-    long long nextIdent_ = 0;
-    std::mutex globalMutex_;
+    std::atomic<long long> nextIdent_{0};
     std::atomic<bool> shutdownRequested_{false};
 };
 

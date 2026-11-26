@@ -2,21 +2,23 @@
 
 #include <memory>
 
+#include "mongo/db/concurrency/locker.h"
 #include "mongo/db/storage/recovery_unit.h"
 
 namespace mongo {
 
 class ServiceContext;
 
-// State of one database operation (a command, a query, ...). MongoDB's OperationContext also
-// carries the client, deadline, kill state and lock state; mini-mongo adds those when needed.
+// State of one database operation (a command, a query, ...): its storage transaction and its
+// locks. MongoDB's OperationContext also carries the client, deadline and kill state.
 class OperationContext {
 public:
+    // Without a ServiceContext; the locker conflicts with nothing.
     explicit OperationContext(std::unique_ptr<RecoveryUnit> recoveryUnit)
-        : recoveryUnit_(std::move(recoveryUnit)) {}
+        : locker_(nullptr), recoveryUnit_(std::move(recoveryUnit)) {}
 
-    OperationContext(ServiceContext* serviceContext, std::unique_ptr<RecoveryUnit> recoveryUnit)
-        : serviceContext_(serviceContext), recoveryUnit_(std::move(recoveryUnit)) {}
+    // Locks through the ServiceContext's LockManager.
+    OperationContext(ServiceContext* serviceContext, std::unique_ptr<RecoveryUnit> recoveryUnit);
 
     OperationContext(const OperationContext&) = delete;
     OperationContext& operator=(const OperationContext&) = delete;
@@ -30,8 +32,14 @@ public:
         return recoveryUnit_.get();
     }
 
+    Locker* lockState() {
+        return &locker_;
+    }
+
 private:
     ServiceContext* serviceContext_ = nullptr;
+    Locker locker_;
+    // Destroyed first: an unfinished unit of work rolls back while the locks are still held.
     std::unique_ptr<RecoveryUnit> recoveryUnit_;
 };
 
