@@ -69,12 +69,18 @@ public:
     // Appends {stage: "SORT", <details>, nReturned, works, ..., inputStage: {...}}.
     void explain(BSONObjBuilder& builder) const;
 
+    // Only the plan's shape, without statistics: what queryPlanner.winningPlan shows.
+    void explainPlan(BSONObjBuilder& builder) const;
+
 protected:
     virtual StageState doWork(WorkingSetID* out) = 0;
     virtual void doSaveState() {}
     virtual void doRestoreState() {}
 
-    // Stage-specific explain fields such as the filter or sort pattern.
+    // What the stage does, such as the filter, sort pattern or index bounds.
+    virtual void appendPlanDetails(BSONObjBuilder&) const {}
+
+    // Stage-specific statistics such as docsExamined.
     virtual void appendStageDetails(BSONObjBuilder&) const {}
 
     OperationContext* opCtx() const {

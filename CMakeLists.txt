@@ -35,8 +35,11 @@ add_library(minimongo_core STATIC
   src/mongo/db/cursor_manager.cpp
   src/mongo/db/dbhelpers.cpp
   src/mongo/db/exec/collection_scan.cpp
+  src/mongo/db/exec/fetch.cpp
   src/mongo/db/exec/idhack.cpp
+  src/mongo/db/exec/index_scan.cpp
   src/mongo/db/exec/limit_skip.cpp
+  src/mongo/db/exec/multi_plan.cpp
   src/mongo/db/exec/plan_stage.cpp
   src/mongo/db/exec/projection.cpp
   src/mongo/db/exec/sort.cpp
@@ -58,8 +61,11 @@ add_library(minimongo_core STATIC
   src/mongo/db/query/find.cpp
   src/mongo/db/query/find_command.cpp
   src/mongo/db/query/get_executor.cpp
+  src/mongo/db/query/index_bounds.cpp
+  src/mongo/db/query/index_bounds_builder.cpp
   src/mongo/db/query/plan_executor.cpp
   src/mongo/db/query/projection.cpp
+  src/mongo/db/query/query_planner.cpp
   src/mongo/db/query/sort_pattern.cpp
   src/mongo/db/storage/ephemeral/ephemeral_kv_engine.cpp
   src/mongo/db/storage/ephemeral/ephemeral_record_store.cpp

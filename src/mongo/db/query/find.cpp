@@ -51,14 +51,19 @@ BSONObj CursorResponse::toBSON(bool isFirstBatch) const {
 }
 
 StatusWith<CursorResponse> runFind(OperationContext* opCtx, const FindCommandRequest& request) {
+    auto query = CanonicalQuery::canonicalize(request);
+    if (!query.isOK()) {
+        return query.getStatus();
+    }
+    const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
+    std::unique_ptr<PlanExecutor> executor;
     try {
-        auto query = CanonicalQuery::canonicalize(request);
-        if (!query.isOK()) {
-            return query.getStatus();
-        }
-        const Collection* collection = CollectionCatalog::get(opCtx)->lookupCollectionByNamespace(request.nss);
-        auto executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
-
+        executor = getExecutorFind(opCtx, collection, std::move(query).getValue());
+    } catch (const DBException& exception) {
+        // Planning failed before anything ran, e.g. a bad hint.
+        return exception.toStatus();
+    }
+    try {
         CursorResponse response;
         response.nss = request.nss;
         const bool exhausted =

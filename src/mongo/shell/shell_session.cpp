@@ -28,7 +28,7 @@ constexpr const char* kHelp =
     "  db.<coll>.insertOne(doc)          insert a document\n"
     "  db.<coll>.insertMany([docs])      insert documents in order\n"
     "  db.<coll>.find([filter], [proj])  query; may be followed by .sort(spec) .skip(n)\n"
-    "                                    .limit(n) .batchSize(n) .explain()\n"
+    "                                    .limit(n) .batchSize(n) .hint(index) .explain()\n"
     "  it                                show more results of the last find\n"
     "  db.<coll>.findOne([filter], [proj]) first matching document\n"
     "  db.<coll>.countDocuments([filter]) number of matching documents\n"
@@ -273,6 +273,10 @@ std::string ShellSession::executeFind(std::string_view collection, const std::ve
             request.singleBatch = limit < 0;
         } else if (call.name == "batchSize") {
             request.batchSize = requiredNumberArg(call.args, call.name);
+        } else if (call.name == "hint") {
+            const BSONElement hint = arg(call.args, 0);
+            request.hint = hint.type() == String ? BSON("$hint" << hint.valueStringData())
+                                                 : requiredObjectArg(call.args, 0, call.name);
         } else if (call.name == "explain") {
             explain = true;
         } else {
@@ -309,8 +313,14 @@ std::string ShellSession::explainFind(OperationContext* opCtx, FindCommandReques
         ++returned;
     }
     BSONObjBuilder result;
-    result.append("namespace", nss.ns());
-    result.append("parsedQuery", parsedQuery);
+    {
+        BSONObjBuilder planner(result.subobjStart("queryPlanner"));
+        planner.append("namespace", nss.ns());
+        planner.append("parsedQuery", parsedQuery);
+        for (const BSONElement& field : executor->explainQueryPlanner()) {
+            planner.append(field);
+        }
+    }
     BSONObjBuilder stats(result.subobjStart("executionStats"));
     stats.append("nReturned", returned);
     stats.append("executionStages", executor->explain());

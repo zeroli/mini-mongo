@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "mongo/bson/bsonobjbuilder.h"
+
 namespace mongo {
 
 namespace {
@@ -61,6 +63,12 @@ StatusWith<FindCommandRequest> FindCommandRequest::parse(std::string_view db, co
             request.batchSize = value;
         } else if (name == "singleBatch") {
             request.singleBatch = element.trueValue();
+        } else if (name == "hint") {
+            if (element.type() == String) {
+                request.hint = BSON("$hint" << element.valueStringData());
+            } else {
+                status = readObject(element, request.hint);
+            }
         } else if (name == "$db" || name == "lsid" || name == "comment") {
             // Generic command arguments, handled by the command layer.
         } else {
@@ -97,6 +105,7 @@ Status FindCommandRequest::validate() {
     filter = filter.getOwned();
     projection = projection.getOwned();
     sort = sort.getOwned();
+    hint = hint.getOwned();
     return Status::OK();
 }
 

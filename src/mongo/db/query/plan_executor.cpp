@@ -1,6 +1,7 @@
 #include "mongo/db/query/plan_executor.h"
 
 #include "mongo/bson/bsonobjbuilder.h"
+#include "mongo/db/exec/multi_plan.h"
 
 namespace mongo {
 
@@ -59,9 +60,36 @@ void PlanExecutor::reattachToOperationContext(OperationContext* opCtx) {
     root_->reattachToOperationContext(opCtx);
 }
 
+namespace {
+
+// The plan that actually ran: a decided MULTI_PLAN stands for its winner.
+const PlanStage* executedPlan(const PlanStage* root) {
+    const auto* multiPlan = dynamic_cast<const MultiPlanStage*>(root);
+    return multiPlan && multiPlan->hasPicked() ? multiPlan->bestPlan() : root;
+}
+
+} // namespace
+
 BSONObj PlanExecutor::explain() const {
     BSONObjBuilder builder;
-    root_->explain(builder);
+    executedPlan(root_.get())->explain(builder);
+    return builder.obj();
+}
+
+BSONObj PlanExecutor::explainQueryPlanner() const {
+    BSONObjBuilder builder;
+    {
+        BSONObjBuilder winning(builder.subobjStart("winningPlan"));
+        executedPlan(root_.get())->explainPlan(winning);
+    }
+    BSONArrayBuilder rejected(builder.subarrayStart("rejectedPlans"));
+    if (const auto* multiPlan = dynamic_cast<const MultiPlanStage*>(root_.get())) {
+        for (const auto& plan : multiPlan->rejectedPlans()) {
+            BSONObjBuilder planBuilder(rejected.subobjStart());
+            plan->explainPlan(planBuilder);
+        }
+    }
+    rejected.done();
     return builder.obj();
 }
 

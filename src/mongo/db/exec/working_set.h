@@ -13,11 +13,17 @@ namespace mongo {
 using WorkingSetID = std::size_t;
 inline constexpr WorkingSetID kInvalidWorkingSetId = std::numeric_limits<WorkingSetID>::max();
 
-// One result flowing between stages: a document, and the RecordId it came from if any.
-// Step 11 adds a third form, an index key without the document.
+// The index key a result came from, e.g. {keyPattern: {a: 1}, keyData: {"": 5}}.
+struct IndexKeyDatum {
+    BSONObj keyPattern;
+    BSONObj keyData;
+};
+
+// One result flowing between stages: a document, or an index key, and the RecordId it came from.
 struct WorkingSetMember {
     enum State {
         INVALID,
+        RID_AND_IDX,  // An index entry; FETCH turns it into RID_AND_OBJ.
         RID_AND_OBJ,  // A document read from the collection.
         OWNED_OBJ,    // A computed document, e.g. after projection; no RecordId.
     };
@@ -25,15 +31,17 @@ struct WorkingSetMember {
     State state = INVALID;
     RecordId recordId;
     BSONObj doc;
+    std::vector<IndexKeyDatum> keyData;
 
     bool hasRecordId() const {
-        return state == RID_AND_OBJ;
+        return state == RID_AND_OBJ || state == RID_AND_IDX;
     }
 
     void clear() {
         state = INVALID;
         recordId = RecordId();
         doc = BSONObj();
+        keyData.clear();
     }
 };
 

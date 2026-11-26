@@ -23,6 +23,8 @@ struct FindCommandRequest {
     std::optional<long long> batchSize;
     // Return one batch and close the cursor.
     bool singleBatch = false;
+    // Forces a plan: an index key pattern, {$hint: "<index name>"} or {$natural: 1}.
+    BSONObj hint;
 
     // Parses a find command for database `db`. Unknown fields and wrong types are errors.
     static StatusWith<FindCommandRequest> parse(std::string_view db, const BSONObj& command);

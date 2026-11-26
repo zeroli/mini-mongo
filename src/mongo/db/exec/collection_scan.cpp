@@ -66,11 +66,14 @@ void CollectionScan::doRestoreState() {
     }
 }
 
-void CollectionScan::appendStageDetails(BSONObjBuilder& builder) const {
+void CollectionScan::appendPlanDetails(BSONObjBuilder& builder) const {
     if (filter_) {
         builder.append("filter", filter_->serialize());
     }
     builder.append("direction", forward_ ? "forward" : "backward");
+}
+
+void CollectionScan::appendStageDetails(BSONObjBuilder& builder) const {
     builder.append("docsExamined", static_cast<long long>(docsExamined_));
 }
 

@@ -302,8 +302,9 @@ void testIdHack() {
     CHECK_EQ(explainStage(f, "{_id: 2.0}"), std::string("IDHACK returned 1"));
     CHECK_EQ(explainStage(f, "{_id: 9}"), std::string("IDHACK returned 0"));
     CHECK_EQ(explainStage(f, "{_id: {x: 1}}"), std::string("IDHACK returned 1"));
-    CHECK_EQ(explainStage(f, "{_id: {$gt: 1}}"), std::string("COLLSCAN returned 1"));
-    CHECK_EQ(explainStage(f, "{_id: 1, a: 1}"), std::string("COLLSCAN returned 1"));
+    // Other _id predicates go through the query planner, which uses the _id index too.
+    CHECK_EQ(explainStage(f, "{_id: {$gt: 1}}"), std::string("FETCH returned 1"));
+    CHECK_EQ(explainStage(f, "{_id: 1, a: 1}"), std::string("FETCH returned 1"));
     CHECK(!IDHackStage::supportsQuery(fromjson("{_id: [1]}")));
     CHECK(!IDHackStage::supportsQuery(fromjson("{_id: /x/}")));
 }

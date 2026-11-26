@@ -72,11 +72,14 @@ PlanStage::StageState SortStage::doWork(WorkingSetID* out) {
     return NEED_TIME;
 }
 
-void SortStage::appendStageDetails(BSONObjBuilder& builder) const {
+void SortStage::appendPlanDetails(BSONObjBuilder& builder) const {
     builder.append("sortPattern", pattern_.spec());
     if (limit_ > 0) {
         builder.append("limitAmount", static_cast<long long>(limit_));
     }
+}
+
+void SortStage::appendStageDetails(BSONObjBuilder& builder) const {
     builder.append("peakMemoryBytes", static_cast<long long>(peakMemoryBytes_));
 }
 

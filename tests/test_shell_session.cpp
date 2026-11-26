@@ -136,10 +136,11 @@ void testCursorsAndModifiers() {
     CHECK_EQ(shell.run("db.n.find().batchSize(2).limit(-3)"), std::string("{ _id: 0, v: 0 }\n{ _id: 1, v: 1 }"));
     CHECK_EQ(shell.run("db.n.findOne({v: 3}, {_id: 0})"), std::string("{ v: 3 }"));
 
-    const std::string explain = shell.run("db.n.find({v: 1}).sort({_id: -1}).limit(2).explain()");
+    const std::string explain = shell.run("db.n.find({v: 1}).sort({v: -1}).limit(2).explain()");
     CHECK(explain.find("nReturned: 2") != std::string::npos);
     CHECK(explain.find("stage: \"LIMIT\"") != std::string::npos);
     CHECK(explain.find("stage: \"COLLSCAN\"") != std::string::npos);
+    CHECK(explain.find("rejectedPlans: []") != std::string::npos);
 
     CHECK_EQ(shell.run("db.n.find().sort({v: 2})"),
              std::string("MongoServerError[BadValue]: $sort key ordering must be 1 (for ascending) or -1 (for descending)"));
@@ -186,6 +187,14 @@ void testIndexes() {
     CHECK_EQ(shell.run("db.p.insertOne({sku: 'a'})"),
              std::string("MongoServerError[DuplicateKey]: E11000 duplicate key error collection: test.p index: sku_1 "
                          "dup key: { sku: \"a\" }"));
+    const std::string explain = shell.run("db.p.find({sku: 'b'}).explain()");
+    CHECK(explain.find("winningPlan: { stage: \"FETCH\", inputStage: { stage: \"IXSCAN\", keyPattern: { sku: 1 }, "
+                       "indexName: \"sku_1\", isMultiKey: false, direction: \"forward\", "
+                       "indexBounds: { sku: [ \"[\"b\", \"b\"]\" ] } } }") != std::string::npos);
+    CHECK_EQ(shell.run("db.p.find({sku: {$gt: 'a'}}).hint({$natural: 1})"), std::string("{ _id: 2, sku: \"b\" }"));
+    CHECK_EQ(shell.run("db.p.find().hint('nope')"),
+             std::string("MongoServerError[BadValue]: error processing query: planner returned error :: caused by "
+                         ":: hint provided does not correspond to an existing index"));
     CHECK_EQ(shell.run("db.p.dropIndex('c_1')"), std::string("{ nIndexesWas: 4, ok: 1 }"));
     CHECK_EQ(shell.run("db.p.dropIndex({a: 1, b: -1})"), std::string("{ nIndexesWas: 3, ok: 1 }"));
     CHECK_EQ(shell.run("db.p.dropIndex('_id_')"), std::string("MongoServerError[InvalidOptions]: cannot drop _id index"));

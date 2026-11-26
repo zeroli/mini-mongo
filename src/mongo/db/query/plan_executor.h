@@ -49,8 +49,12 @@ public:
         return root_.get();
     }
 
-    // {stage: ..., inputStage: {...}} with execution statistics.
+    // {stage: ..., inputStage: {...}} with execution statistics. For a MULTI_PLAN race, the
+    // winning plan.
     BSONObj explain() const;
+
+    // {winningPlan: {...}, rejectedPlans: [...]}: plan shapes without statistics.
+    BSONObj explainQueryPlanner() const;
 
 private:
     OperationContext* opCtx_;

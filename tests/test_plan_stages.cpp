@@ -197,6 +197,8 @@ void testExplain() {
     request.sort = fromjson("{_id: -1}");
     request.limit = 1;
     request.projection = fromjson("{_id: 1}");
+    // Force a collection scan; otherwise the _id index would provide the sort.
+    request.hint = fromjson("{$natural: 1}");
     auto executor = getExecutorFind(f.opCtx.get(), f.collection(), CanonicalQuery::canonicalize(request).getValue());
     BSONObj doc;
     while (executor->getNext(&doc) == PlanExecutor::ADVANCED) {

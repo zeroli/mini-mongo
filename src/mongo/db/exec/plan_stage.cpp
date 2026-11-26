@@ -53,6 +53,7 @@ void PlanStage::reattachToOperationContext(OperationContext* opCtx) {
 
 void PlanStage::explain(BSONObjBuilder& builder) const {
     builder.append("stage", stageType_);
+    appendPlanDetails(builder);
     appendStageDetails(builder);
     builder.append("nReturned", static_cast<long long>(stats_.advanced));
     builder.append("works", static_cast<long long>(stats_.works));
@@ -66,6 +67,21 @@ void PlanStage::explain(BSONObjBuilder& builder) const {
         for (const auto& child : children_) {
             BSONObjBuilder childBuilder(inputs.subobjStart());
             child->explain(childBuilder);
+        }
+    }
+}
+
+void PlanStage::explainPlan(BSONObjBuilder& builder) const {
+    builder.append("stage", stageType_);
+    appendPlanDetails(builder);
+    if (children_.size() == 1) {
+        BSONObjBuilder child(builder.subobjStart("inputStage"));
+        children_[0]->explainPlan(child);
+    } else if (children_.size() > 1) {
+        BSONArrayBuilder inputs(builder.subarrayStart("inputStages"));
+        for (const auto& child : children_) {
+            BSONObjBuilder childBuilder(inputs.subobjStart());
+            child->explainPlan(childBuilder);
         }
     }
 }

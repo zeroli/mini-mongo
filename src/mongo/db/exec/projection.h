@@ -25,7 +25,7 @@ public:
 
 protected:
     StageState doWork(WorkingSetID* out) override;
-    void appendStageDetails(BSONObjBuilder& builder) const override;
+    void appendPlanDetails(BSONObjBuilder& builder) const override;
 
 private:
     WorkingSet* workingSet_;

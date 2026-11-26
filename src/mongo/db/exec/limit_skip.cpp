@@ -19,7 +19,7 @@ PlanStage::StageState SkipStage::doWork(WorkingSetID* out) {
     return ADVANCED;
 }
 
-void SkipStage::appendStageDetails(BSONObjBuilder& builder) const {
+void SkipStage::appendPlanDetails(BSONObjBuilder& builder) const {
     builder.append("skipAmount", toSkip_);
 }
 
@@ -34,7 +34,7 @@ PlanStage::StageState LimitStage::doWork(WorkingSetID* out) {
     return state;
 }
 
-void LimitStage::appendStageDetails(BSONObjBuilder& builder) const {
+void LimitStage::appendPlanDetails(BSONObjBuilder& builder) const {
     builder.append("limitAmount", limit_);
 }
 

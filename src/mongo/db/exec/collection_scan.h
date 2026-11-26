@@ -35,6 +35,7 @@ protected:
     // Fails with QueryPlanKilled if the collection was dropped (or dropped and recreated).
     void doRestoreState() override;
 
+    void appendPlanDetails(BSONObjBuilder& builder) const override;
     void appendStageDetails(BSONObjBuilder& builder) const override;
 
 private:

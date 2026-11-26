@@ -31,6 +31,7 @@ public:
 
 protected:
     StageState doWork(WorkingSetID* out) override;
+    void appendPlanDetails(BSONObjBuilder& builder) const override;
     void appendStageDetails(BSONObjBuilder& builder) const override;
 
 private:

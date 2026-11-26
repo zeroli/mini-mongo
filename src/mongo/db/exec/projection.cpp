@@ -16,7 +16,7 @@ PlanStage::StageState ProjectionStage::doWork(WorkingSetID* out) {
     return ADVANCED;
 }
 
-void ProjectionStage::appendStageDetails(BSONObjBuilder& builder) const {
+void ProjectionStage::appendPlanDetails(BSONObjBuilder& builder) const {
     builder.append("transformBy", spec_);
 }
 

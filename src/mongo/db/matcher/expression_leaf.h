@@ -105,6 +105,14 @@ public:
     bool matchesSingleElement(const BSONElement& element, MatchDetails* details) const override;
     void serializeOperators(BSONObjBuilder& builder) const override;
 
+    const std::vector<BSONElement>& getEqualities() const {
+        return equalities_;
+    }
+
+    bool hasRegex() const {
+        return !regexes_.empty();
+    }
+
 private:
     BSONObj values_;
     std::vector<BSONElement> equalities_;

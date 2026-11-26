@@ -54,7 +54,7 @@ include 根目录是 `src/`，头文件写法与 MongoDB 一致：`#include "mon
 | 8 | PlanStage 执行引擎 | `WorkingSet`、`work()` 状态机、CollScan/Sort(top-k)/Skip/Limit/Projection、`CanonicalQuery`、`PlanExecutor`、游标 getMore、shell 调用链与 `it` | `db/exec/`, `db/query/plan_executor.h`, `db/cursor_manager.h` | ✅ [文档](docs/step-08-plan-stages.md) |
 | 9 | 更新与删除 | 更新树、`$set/$unset/$inc/$mul/$min/$max/$rename/$currentDate/$setOnInsert/$push/$addToSet/$pull/$pullAll/$pop`、`$` 与 `$[]`、替换、upsert、multi、UPDATE/DELETE 阶段 | `db/update/`, `db/exec/update_stage.cpp`, `db/ops/write_ops_exec.cpp` | ✅ [文档](docs/step-09-update-and-delete.md) |
 | 10 | 索引 | KeyString 可排序编码、`SortedDataInterface`、`IndexCatalog`、多键索引、唯一/稀疏索引与 DuplicateKey、`createIndex/dropIndex/getIndexes`、IDHACK | `db/storage/key_string.h`, `db/index/`, `db/catalog/index_catalog*` | ✅ [文档](docs/step-10-indexes.md) |
-| 11 | 查询规划器 | `CanonicalQuery`、`IndexBounds`、IXSCAN+FETCH、多计划竞赛（简化 `MultiPlanStage`）、explain | `db/query/query_planner.cpp`, `index_bounds_builder.cpp` | ⬜ |
+| 11 | 查询规划器 | `IndexBounds`（类型括号、交集、降序）、IXSCAN+FETCH、复合/多键边界、索引提供排序、`MultiPlanStage` 竞赛、`hint()`、explain `winningPlan/rejectedPlans` | `db/query/query_planner.cpp`, `index_bounds_builder.cpp`, `db/exec/multi_plan.cpp` | ✅ [文档](docs/step-11-query-planner.md) |
 | 12 | 聚合管道 | `DocumentSource`：`$match/$project/$addFields/$group/$sort/$limit/$skip/$unwind/$count`；表达式与累加器 | `db/pipeline/` | ⬜ |
 | 13 | 命令层 | `Command` 注册表、`OpMsgRequest`、find/insert/update/delete/aggregate/createIndexes 等命令、`{ok: 1}` 回复 | `db/commands/`, `rpc/op_msg.h` | ⬜ |
 | 14 | 网络与 Wire Protocol | `MsgHeader`、OP_MSG 编解码、TCP 服务、hello 握手、mini 客户端（目标：mongosh 可连接） | `transport/`, `rpc/`, `db/service_entry_point_common.cpp` | ⬜ |
