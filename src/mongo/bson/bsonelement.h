@@ -5,6 +5,8 @@
 #include <string_view>
 
 #include "mongo/bson/bsontypes.h"
+#include "mongo/bson/oid.h"
+#include "mongo/bson/timestamp.h"
 #include "mongo/util/time_support.h"
 
 namespace mongo {
@@ -81,6 +83,11 @@ public:
 
     Date_t date() const;
 
+    mongo::OID _oid() const;
+
+    // For the Timestamp type.
+    mongo::Timestamp timestamp() const;
+
     // For String, Code and Symbol: the string length including its NUL, and the bytes.
     int valuestrsize() const;
     const char* valuestr() const;
@@ -106,6 +113,7 @@ public:
     double Double() const;
     bool Bool() const;
     Date_t Date() const;
+    mongo::OID OID() const;
     BSONObj Obj() const;
 
     // Field lookup inside an embedded object: `doc["address"]["city"]`. Throws if not an object.
@@ -114,6 +122,11 @@ public:
     // Shell-like rendering, e.g. `age: 30` or `tags: [ "a", "b" ]`.
     std::string toString(bool includeFieldName = true) const;
     void toString(std::string& out, bool includeFieldName, int depth) const;
+
+    // Extended JSON, e.g. `"_id": {"$oid": "..."}`. Throws NotImplemented for types without a
+    // representation in mini-mongo (decimal, DBRef, code with scope).
+    std::string jsonString(JsonStringFormat format, bool includeFieldName = true) const;
+    void jsonString(std::string& out, JsonStringFormat format, bool includeFieldName) const;
 
 private:
     const char* data_;

@@ -47,4 +47,12 @@ enum BinDataType : int {
     bdtCustom = 128,
 };
 
+// Extended JSON v2 flavors (https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/).
+enum class JsonStringFormat {
+    // Type-preserving: {"$numberInt": "1"}, {"$date": {"$numberLong": "0"}}.
+    ExtendedCanonicalV2_0_0,
+    // Human-friendly: plain numbers, ISO dates.
+    ExtendedRelaxedV2_0_0,
+};
+
 } // namespace mongo

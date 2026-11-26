@@ -31,14 +31,20 @@ public:
         return status_;
     }
 
-    const T& getValue() const {
+    const T& getValue() const& {
         invariant(isOK());
         return *value_;
     }
 
-    T& getValue() {
+    T& getValue() & {
         invariant(isOK());
         return *value_;
+    }
+
+    // Returns by value so that `parse(x).getValue()` never yields a reference into a temporary.
+    T getValue() && {
+        invariant(isOK());
+        return std::move(*value_);
     }
 
 private:
@@ -50,7 +56,7 @@ private:
 template <typename T>
 T uassertStatusOK(StatusWith<T> statusWith) {
     uassertStatusOK(statusWith.getStatus());
-    return std::move(statusWith.getValue());
+    return std::move(statusWith).getValue();
 }
 
 } // namespace mongo

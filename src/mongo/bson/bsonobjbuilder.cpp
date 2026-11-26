@@ -75,6 +75,18 @@ BSONObjBuilder& BSONObjBuilder::append(std::string_view fieldName, Date_t value)
     return *this;
 }
 
+BSONObjBuilder& BSONObjBuilder::append(std::string_view fieldName, const OID& value) {
+    appendHeader(jstOID, fieldName);
+    buf_.appendBuf(value.view(), OID::kOIDSize);
+    return *this;
+}
+
+BSONObjBuilder& BSONObjBuilder::append(std::string_view fieldName, Timestamp value) {
+    appendHeader(bsonTimestamp, fieldName);
+    buf_.appendNum(static_cast<long long>(value.asULL()));
+    return *this;
+}
+
 BSONObjBuilder& BSONObjBuilder::append(std::string_view fieldName, const BSONObj& value) {
     appendHeader(Object, fieldName);
     buf_.appendBuf(value.objdata(), value.objsize());

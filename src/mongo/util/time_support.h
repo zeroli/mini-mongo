@@ -1,6 +1,10 @@
 #pragma once
 
 #include <chrono>
+#include <string>
+#include <string_view>
+
+#include "mongo/base/status_with.h"
 
 namespace mongo {
 
@@ -36,5 +40,12 @@ public:
 private:
     long long millis_ = 0;
 };
+
+// "2024-01-02T03:04:05.006Z"; the fraction is omitted when the milliseconds are zero.
+// Only valid for years 0..9999.
+std::string dateToISOStringUTC(Date_t date);
+
+// Parses "YYYY-MM-DDTHH:MM:SS[.fff](Z|+HH:MM|-HH:MM)".
+StatusWith<Date_t> dateFromISOString(std::string_view text);
 
 } // namespace mongo

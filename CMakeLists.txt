@@ -20,9 +20,16 @@ add_library(minimongo_core STATIC
   src/mongo/bson/bsonobj.cpp
   src/mongo/bson/bsonobjbuilder.cpp
   src/mongo/bson/bsontypes.cpp
+  src/mongo/bson/json.cpp
+  src/mongo/bson/json_generator.cpp
+  src/mongo/bson/oid.cpp
+  src/mongo/bson/timestamp.cpp
   src/mongo/bson/util/builder.cpp
   src/mongo/util/assert_util.cpp
+  src/mongo/util/base64.cpp
+  src/mongo/util/hex.cpp
   src/mongo/util/shared_buffer.cpp
+  src/mongo/util/time_support.cpp
 )
 # Include root is src/, so includes look like the real MongoDB: #include "mongo/base/status.h".
 target_include_directories(minimongo_core PUBLIC src)

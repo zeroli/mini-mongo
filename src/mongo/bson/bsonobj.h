@@ -81,6 +81,11 @@ public:
     std::string toString() const;
     void toString(std::string& out, bool isArray, int depth) const;
 
+    // Extended JSON, e.g. `{"_id": {"$oid": "..."}, "n": 1}`. Parse it back with fromjson().
+    std::string jsonString(JsonStringFormat format = JsonStringFormat::ExtendedRelaxedV2_0_0,
+                           bool isArray = false) const;
+    void jsonString(std::string& out, JsonStringFormat format, bool isArray) const;
+
     // Space-separated lowercase hex bytes, e.g. "05 00 00 00 00". Handy for learning and tests.
     std::string hexDump() const;
 

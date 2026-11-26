@@ -198,6 +198,14 @@ Date_t BSONElement::date() const {
     return Date_t::fromMillisSinceEpoch(_numberLong());
 }
 
+mongo::OID BSONElement::_oid() const {
+    return mongo::OID::from(value());
+}
+
+mongo::Timestamp BSONElement::timestamp() const {
+    return mongo::Timestamp::fromULL(ConstDataView(value()).read<unsigned long long>());
+}
+
 int BSONElement::valuestrsize() const {
     return ConstDataView(value()).read<int>();
 }
@@ -267,6 +275,10 @@ bool BSONElement::Bool() const {
 
 Date_t BSONElement::Date() const {
     return chk(mongo::Date).date();
+}
+
+mongo::OID BSONElement::OID() const {
+    return chk(jstOID)._oid();
 }
 
 BSONObj BSONElement::Obj() const {
@@ -349,9 +361,7 @@ void BSONElement::toString(std::string& out, bool includeFieldName, int depth) c
             out += regexFlags();
             break;
         case jstOID:
-            out += "ObjectId('";
-            appendHex(out, value(), 12, kLowerHex);
-            out += "')";
+            out += "ObjectId('" + _oid().toString() + "')";
             break;
         case BinData: {
             int length;
@@ -376,13 +386,9 @@ void BSONElement::toString(std::string& out, bool includeFieldName, int depth) c
             out += ')';
             break;
         }
-        case bsonTimestamp: {
-            // Low 4 bytes are the increment, high 4 bytes the seconds.
-            const auto increment = ConstDataView(value()).read<unsigned int>();
-            const auto seconds = ConstDataView(value()).read<unsigned int>(4);
-            out += "Timestamp(" + std::to_string(seconds) + ", " + std::to_string(increment) + ")";
+        case bsonTimestamp:
+            out += timestamp().toString();
             break;
-        }
         default:
             out += "?type=" + std::to_string(static_cast<int>(type()));
             break;

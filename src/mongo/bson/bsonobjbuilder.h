@@ -45,6 +45,8 @@ public:
     BSONObjBuilder& append(std::string_view fieldName, const char* value);
     BSONObjBuilder& append(std::string_view fieldName, std::string_view value);
     BSONObjBuilder& append(std::string_view fieldName, Date_t value);
+    BSONObjBuilder& append(std::string_view fieldName, const OID& value);
+    BSONObjBuilder& append(std::string_view fieldName, Timestamp value);
     BSONObjBuilder& append(std::string_view fieldName, const BSONObj& value);
     BSONObjBuilder& append(std::string_view fieldName, const BSONArray& value);
     BSONObjBuilder& append(std::string_view fieldName, NullLabeler);
@@ -62,6 +64,10 @@ public:
     }
 
     BSONObjBuilder& appendNull(std::string_view fieldName);
+    // Appends `_id` with a freshly generated ObjectId.
+    BSONObjBuilder& genOID() {
+        return append("_id", OID::gen());
+    }
     BSONObjBuilder& appendArray(std::string_view fieldName, const BSONObj& array);
     BSONObjBuilder& appendBinData(std::string_view fieldName,
                                   int length,
